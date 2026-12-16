@@ -1,0 +1,29 @@
+# Preserve exact bytes of packaged Windows scripts, binaries, shaders, and manifests
+# so git clone and GitHub Download ZIP match SHA256SUMS.txt on every OS.
+*.cmd -text
+*.bat -text
+*.ps1 -text
+*.ini -text
+*.txt -text
+*.json -text
+*.tsv -text
+*.sha256 -text
+*.views -text
+*.interface -text
+*.luau -text
+*.py -text
+*.sh -text
+*.code-snippets -text
+*.exe binary
+*.dll binary
+*.asi binary
+*.dxil binary
+*.cso binary
+*.png binary
+
+# Standard LF text for repository markdown, license, and git metadata
+/README.md text eol=lf
+/THIRD-PARTY.md text eol=lf
+/LICENSE text eol=lf
+/.gitignore text eol=lf
+/.gitattributes text eol=lf

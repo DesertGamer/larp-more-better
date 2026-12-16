@@ -1,0 +1,21 @@
+# Runtime saves, shader caches, logs, and local user configuration
+data/
+logs/
+cache/
+cache*/
+env.ini
+game-dir.txt
+
+# Local backups, debug artifacts, and OS metadata
+*.log
+*.bak
+*.pdb
+*.wpix
+*.jsonl
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Optional overlay layout state
+imgui.ini
