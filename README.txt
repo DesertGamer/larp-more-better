@@ -1,5 +1,5 @@
 larp-more-better v0.6.0
-Source commit ea948d4
+Source commit 58cf4da
 Windows x64 runtime for Xbox Series (GDK) titles
 ================================================
 
@@ -106,4 +106,4 @@ BUILD.txt identifies the build. SHA256SUMS.txt lists the packaged file hashes.
 See LICENSE and THIRD-PARTY.txt for licensing and credits.
 
 Corresponding source
-https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-ea948d4.zip
+https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-58cf4da.zip

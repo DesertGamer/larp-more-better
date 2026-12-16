@@ -7036,13 +7036,6 @@ $form.Add_Shown({
     elseif ($script:mode -eq 'wizard') { Show-Wizard $(if ($folderOk) { 'home' } else { 'folder' }) }
     elseif (-not (Test-Path -LiteralPath $guideDone)) { Start-Guide } else { [void](Get-StartButton).Focus() }
     $padTimer.Start()
-    # The first start without the artwork pack: asked once, a moment after the window is up.
-    if (-not $script:artAsked -and (Test-Path -LiteralPath $artList) -and -not (Test-ArtworkPresent)) {
-        $artTimer = New-Object System.Windows.Forms.Timer
-        $artTimer.Interval = 1500
-        $artTimer.Add_Tick({ $this.Stop(); $this.Dispose(); try { Request-ArtworkPack } catch { } })
-        $artTimer.Start()
-    }
     # The builds folder (made, or asked for where Windows refuses) and this install's track.
     if ($script:gameFound) { $out.AppendText("Game folder: found and set to $($script:gameFound) (Setup tab: Browse... to choose another).`r`n") }
     try { foreach ($line in @(Initialize-Tracks $Root)) { $out.AppendText("$line`r`n") }; Update-Tracks } catch { $out.AppendText("Tracks: $($_.Exception.Message)`r`n") }

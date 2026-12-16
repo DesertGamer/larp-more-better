@@ -2,7 +2,7 @@
 
 General-purpose Windows x64 compatibility and translation runtime for Xbox Series (GDK) titles.
 
-[Download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-universal.zip) | [Release notes](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.6.0) | [GPL-3.0 corresponding source](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-ea948d4.zip)
+[Download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-universal.zip) | [Release notes](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.6.0) | [GPL-3.0 corresponding source](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-58cf4da.zip)
 
 > **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
 
