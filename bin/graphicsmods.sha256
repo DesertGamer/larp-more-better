@@ -1,5 +1,7 @@
-# Optional NVIDIA NGX / LateWarp checksums accepted by the launcher if supplied by the user.
-# The binaries themselves are never shipped; only these SHA-256 hashes are listed.
+# GraphicsMods: the files the launcher accepts from the pack (GraphicsMods.7z or its folder), by SHA-256.
+# The files themselves are never shipped; only these checksums are. Paths as in the pack's folder.
+# (11 Dec: the pack's MFG Unlocker is not taken: no longer needed.)
+8156d1bf750f9f4cb414bf38d578b948204cdea20ab9ab62aad0670926e0c5b0  GraphicsMods.7z
 2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f  dlss-nr/nvngx_dlssnr_2026_10_16/nvngx_dlssnr.dll
 cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed  dlss-nr/nvngx_dlssnr_compat-fp16-310_9_16-cuda13_4_3/nvngx_dlssnr.dll
 4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2  reflex2-latewarp/nvngx_latewarp.dll

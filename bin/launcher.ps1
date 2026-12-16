@@ -5,13 +5,13 @@
 # files and the window always agree.
 param([string]$Root = (Split-Path -Parent $PSScriptRoot), [switch]$NoStart, [switch]$KeepConsole, [switch]$Hub, [string]$At = '')
 # -Hub: the shared launcher (tracks.ps1, Sync-Hub), on the active track's install; its scripts are the hub's
-# copy, the install's own files (larp.exe, options.ini...) are $Bin's.
+# copy, the install's own files (larp.exe, options.ini, plugins...) are $Bin's.
 if ($Hub) {
     . (Join-Path $PSScriptRoot 'tracks.ps1')
     $activeTrack = Get-ActiveTrack
     if (-not $activeTrack) {
         Add-Type -AssemblyName System.Windows.Forms
-        [void][System.Windows.Forms.MessageBox]::Show("No larp-more-better install was found. Start launcher.cmd in the folder of an install once: it makes this launcher work on it.", 'larp-more-better', 'OK', 'Information')
+        [void][System.Windows.Forms.MessageBox]::Show("No larp install was found. Start launcher.cmd in the folder of an install once: it makes this launcher work on it.", 'larp', 'OK', 'Information')
         exit
     }
     $Root = Get-TrackFolder $activeTrack
@@ -27,7 +27,7 @@ Add-Type -AssemblyName System.Drawing
 trap {
     # (And in logs\launcher-error.txt, for a report.)
     try { $logDir = Join-Path $Root 'logs'; New-Item -ItemType Directory -Force $logDir | Out-Null; Set-Content -LiteralPath (Join-Path $logDir 'launcher-error.txt') -Value @((Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $_.Exception.Message, $_.InvocationInfo.PositionMessage, $_.ScriptStackTrace) } catch { }
-    try { [void][System.Windows.Forms.MessageBox]::Show("The launcher stopped: $($_.Exception.Message)`r`n`r`n$($_.InvocationInfo.PositionMessage)", 'larp-more-better launcher', 'OK', 'Error') } catch { }
+    try { [void][System.Windows.Forms.MessageBox]::Show("The launcher stopped: $($_.Exception.Message)`r`n`r`n$($_.InvocationInfo.PositionMessage)", 'larp launcher', 'OK', 'Error') } catch { }
     break
 }
 # An error inside a button, timer or other window event: Windows Forms showed .NET's own "Unhandled exception"
@@ -48,7 +48,7 @@ try { [System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Wind
     $key = "$($ex.Message)|$where"
     if (-not $script:eventErrorsShown.ContainsKey($key)) {
         $script:eventErrorsShown[$key] = $true
-        try { [void][System.Windows.Forms.MessageBox]::Show("Something in the launcher went wrong (it keeps running): $($ex.Message)`r`n`r`n$where`r`n`r`nWritten to logs\launcher-error.txt: please send it with a report.", 'larp-more-better launcher', 'OK', 'Warning') } catch { }
+        try { [void][System.Windows.Forms.MessageBox]::Show("Something in the launcher went wrong (it keeps running): $($ex.Message)`r`n`r`n$where`r`n`r`nWritten to logs\launcher-error.txt: please send it with a report.", 'larp launcher', 'OK', 'Warning') } catch { }
     }
 })
 # The console this runs in is hidden here, not by `-WindowStyle Hidden` in launcher.cmd: Windows
@@ -69,9 +69,9 @@ Add-Type -Namespace LarpLauncher -Name Native -MemberDefinition @'
 function Set-DarkScroll($control) {
     $control.Add_HandleCreated({ try { [void][LarpLauncher.Native]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) } catch { } })
 }
-# The window's icon and title bar: an original procedural sunset gradient icon, and the title bar in the
-# launcher's purple (Windows 11's caption colour, DWMWA_CAPTION_COLOR 35, its text DWMWA_TEXT_COLOR 36;
-# Windows 10 keeps its own bar).
+# The window's icon and title bar (11 Dec): an icon of our own drawing (a sunset over the sea with a palm, after
+# the game's setting; no artwork of the game's), and the title bar in the launcher's purple (Windows 11's caption
+# colour, DWMWA_CAPTION_COLOR 35, its text DWMWA_TEXT_COLOR 36; Windows 10 keeps its own bar).
 function New-LauncherIcon {
     $bmp = New-Object System.Drawing.Bitmap(64, 64)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -138,7 +138,7 @@ public static bool Read(out State state) {
 }
 '@
 # The launcher's colours: dark panels, one accent for what has focus and what is chosen.
-# Palette: deep plum, neon pink, sunset orange, sea teal.
+# Dusk neon palette: deep plum, neon pink, sunset orange, sea teal.
 $Theme = @{
     Back       = [System.Drawing.Color]::FromArgb(16, 10, 24)
     Panel      = [System.Drawing.Color]::FromArgb(27, 16, 38)
@@ -166,14 +166,14 @@ function New-DisplayFont([float]$size) {
 }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 . (Join-Path $PSScriptRoot 'setup.ps1')
-# DLSS and Streamline versions (the Setup tab's row).
+# DLSS and Streamline versions from RHI's list (the Setup tab's row).
 . (Join-Path $PSScriptRoot 'dlssversions.ps1')
 . (Join-Path $PSScriptRoot 'gamesettings.ps1')
 . (Join-Path $PSScriptRoot 'saves.ps1')
 . (Join-Path $PSScriptRoot 'updater.ps1')
 . (Join-Path $PSScriptRoot 'tracks.ps1')
 . (Join-Path $PSScriptRoot 'hdrshots.ps1')
-# The shader-build view (inside this window) and optional user backdrop support.
+# The shader-build view (inside this window) and the setup pages' artwork backdrop.
 . (Join-Path $PSScriptRoot 'buildview.ps1')
 
 $ini = Join-Path $Root 'options.ini'
@@ -262,8 +262,8 @@ try { Backup-UpdatedSettings } catch {
 # --- options.ini: read and write single `key = value` lines, keeping everything else ---
 function Read-Options {
     $o = @{}
-    if (Test-Path $ini) {
-        foreach ($line in Get-Content $ini) {
+    if (Test-Path -LiteralPath $ini) {
+        foreach ($line in Get-Content -LiteralPath $ini) {
             $t = ($line -replace '[;#].*$', '').Trim()
             if (-not $t) { continue }
             $k, $v = $t -split '=', 2 | ForEach-Object { $_.Trim().ToLowerInvariant() }
@@ -275,7 +275,7 @@ function Read-Options {
 function Write-Options($values) {
     # (A list made inside `if` comes out as a fixed-size array: made here, then filled.)
     $lines = [System.Collections.Generic.List[string]]::new()
-    if (Test-Path $ini) { foreach ($l in @(Get-Content $ini)) { $lines.Add([string]$l) } }
+    if (Test-Path -LiteralPath $ini) { foreach ($l in @(Get-Content -LiteralPath $ini)) { $lines.Add([string]$l) } }
     # An older install (the shared launcher on a rolled-back version): only the options its launch.ps1 takes.
     $takes = @(Get-InstallOptionNames $Root)
     foreach ($k in $values.Keys) {
@@ -298,7 +298,7 @@ function Write-Options($values) {
     # letters an older launcher wrote before 10 Dec ("v = i", "g = t": a list of mod names flattened), which every
     # save after kept and every update carried over, so launch.ps1 warned of them at each start (11 Dec).
     $kept = @($lines | Where-Object { $_.ToLowerInvariant() -cnotmatch '^\s*(opt_null_skip|weather)\s*=' -and $_ -cnotmatch '^\s*[A-Za-z0-9_]{1,2}\s*=' })
-    Set-Content -Path $ini -Value $kept -Encoding utf8
+    Set-Content -LiteralPath $ini -Value $kept -Encoding utf8
 }
 
 # --- this PC ---
@@ -365,8 +365,8 @@ function Get-Opt([string]$k, [string]$fallback) { if ($opt.ContainsKey($k)) { $o
 # launcher.ini: the console (first line), and the window's zoom on top of the screen's own scale (zoom=1.1).
 $console = 'x'
 $script:zoom = 1.0
-if (Test-Path $state) {
-    $stateLines = @(Get-Content $state)
+if (Test-Path -LiteralPath $state) {
+    $stateLines = @(Get-Content -LiteralPath $state)
     if ($stateLines.Count -gt 0 -and $stateLines[0].Trim() -in 'x', 's') { $console = $stateLines[0].Trim() }
     foreach ($l in $stateLines) {
         $zv = 0.0
@@ -435,7 +435,7 @@ function Invoke-L10n($root) {
 }
 $form = New-Object System.Windows.Forms.Form
 Set-LarpWindow $form
-$form.Text = 'larp-more-better Launcher'
+$form.Text = 'larp Launcher'
 $form.StartPosition = 'Manual'
 # (A restart in place, -At x,y: the shared launcher switching track or version.)
 $script:atPoint = if ($At -match '^(-?\d+),(-?\d+)$') { New-Object System.Drawing.Point([int]$Matches[1], [int]$Matches[2]) } else { $null }
@@ -480,7 +480,7 @@ $header.Add_Paint({
 $header.Add_Resize({ $this.Invalidate() })
 $form.Controls.Add($header)
 $brand = New-Object System.Windows.Forms.Label
-$brand.Text = 'larp-more-better'
+$brand.Text = 'larp'
 $brand.AutoSize = $true
 $brand.BackColor = [System.Drawing.Color]::Transparent
 $brand.Location = New-Object System.Drawing.Point(18, 10)
@@ -554,6 +554,7 @@ function New-Page([string]$text) {
 }
 $script:page = $null
 $techStatus = $null
+$developerModeLink = $null
 $script:y = 12
 $script:col = 0      # left position of the current column of choices
 $choices = [ordered]@{}   # options.ini key -> its ComboBox (items in .Tag)
@@ -713,20 +714,18 @@ if ($gameRows.Count -gt 0 -and -not ($gameRows | Where-Object { $_.Key -eq 'rt_p
 # In the order the game lists them (the preset first).
 $gameRows = [System.Collections.Generic.List[object]]@(@($gameRows | Where-Object { $_.Section -ne 'ray_tracing' }) +
     @($rtKeys | ForEach-Object { $k = $_; $gameRows | Where-Object { $_.Key -eq $k } }))
-# The two larp holds at Low (settings.rs floor(); Debugging options lets them run): said in their names, so
-# every list of them (In-game tab, the wizard's ray tracing) shows it.
+# RT sun shadows are held at Low by default (settings.rs floor(); Debugging options lets them run): said in
+# the label so every list (In-game tab, the wizard's ray tracing) shows it. Sun shadows and soft shadows pass
+# through unclamped by default (#96, #116).
 foreach ($r in $gameRows) {
     if ($r.Key -eq 'rt_directional_shadows') { $r.Label = 'RT sun shadows (held at Low)' }   # (the long name ran out of the In-game tab's column)
-    elseif ($r.Key -eq 'shadow_soft_shadows' -and $r.Label -notlike '*held at Low*') { $r.Label = "$($r.Label) (held at Low)" }
 }
 $gameChoices = [ordered]@{}   # settings.ini key -> its ComboBox (items in .Tag, first value in .AccessibleName)
 # The settings larp holds whatever is asked (settings.rs held() and floor()): the value each is kept at
 # ('default': the game's own), the Debugging option (env.ini line) that lets it run, and why. Greyed out here
 # and in F10; larp writes them back at their held value at every start.
 $heldGame = @{
-    directional_shadow_quality = @('medium', 'LARP_SUN_SHADOWS_ABOVE_MEDIUM', 'Held at Medium: above it local shadows can disappear at night.')
     rt_directional_shadows = @('low', 'LARP_RT_SUN_ABOVE_LOW', 'Held at Low: above it hair glows in sunlight.')
-    shadow_soft_shadows    = @('low', 'LARP_SOFT_SHADOWS_ABOVE_LOW', 'Held at Low: above it blocky square shadows.')
     tree_quality           = @('default', 'LARP_TREES_ABOVE_RETAIL', 'Held at the game''s own: above it trees vanish.')
     imposter_quality       = @('default', 'LARP_TREES_ABOVE_RETAIL', 'Held at the game''s own: above it trees vanish.')
     alpha_transmission     = @('default', 'LARP_THIN_LIGHT_ABOVE_RETAIL', 'Held at the game''s own: at Ultra faces fill with coloured noise.')
@@ -843,7 +842,7 @@ function New-WhatsNewBox([int]$x, [int]$y, [int]$w, [int]$h) {
     $b.Size = New-Object System.Drawing.Size($w, $h)
     $b.BackColor = $Theme.Field; $b.ForeColor = $Theme.Text
     $name = Get-BuildName
-    $b.Text = $(if ($name) { "larp-more-better $name`r`n`r`n" } else { '' }) + (Get-WhatsNewText)
+    $b.Text = $(if ($name) { "larp $name`r`n`r`n" } else { '' }) + (Get-WhatsNewText)
     $b.Select(0, 0)
     $b
 }
@@ -851,7 +850,7 @@ function New-WhatsNewBox([int]$x, [int]$y, [int]$w, [int]$h) {
 # ================= Setup =================
 # ================= the newest of each track (the landing cards) =================
 # A card per track on the first page (the Setup tab's top, the wizard's Play screen): the newest Release
-# Candidate and the newest Experimental build on the release server, what this PC has of each, and a button that
+# Candidate and the newest Experimental build on the configured update host, what this PC has of each, and a button that
 # gets the newest, whatever the update check offered (it missed newer builds of the other track).
 $script:landingCards = @()
 $script:landingReleases = $null
@@ -865,13 +864,14 @@ function New-ReleaseCard($parent, [string]$track, [int]$x, [int]$y, [int]$w, [in
     $t.Size = New-Object System.Drawing.Size(($w - 230), 22)
     $t.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
     $t.ForeColor = $Theme.Heading
-    $t.Text = "$($TrackNames[$track]): checking..."
+    $t.Text = if (Test-UpdateApiConfigured) { "$($TrackNames[$track]): checking..." } else { "$($TrackNames[$track]): manual updates" }
     $c.Controls.Add($t)
     $d = New-Object System.Windows.Forms.Label
     $d.Location = New-Object System.Drawing.Point(10, 30)
     $d.Size = New-Object System.Drawing.Size(($w - 230), ($h - 34))
     $d.ForeColor = $Theme.Text
     $d.AutoEllipsis = $true   # a long install path ran out of the card: "...", the whole on pointing
+    if (-not (Test-UpdateApiConfigured)) { $d.Text = 'Auto-updates disabled; check GitHub releases (existing shader cache is preserved).' }
     $c.Controls.Add($d)
     $b = New-Object System.Windows.Forms.Button
     $b.Location = New-Object System.Drawing.Point(($w - 212), 4)
@@ -906,16 +906,26 @@ function New-ReleaseCard($parent, [string]$track, [int]$x, [int]$y, [int]$w, [in
 # The cards' text from the releases (or why there are none).
 function Update-ReleaseCards([string]$failed = '') {
     $installed = Get-InstalledBuild $Root
+    $apiReady = Test-UpdateApiConfigured
     foreach ($card in $script:landingCards) {
         $track = $card.Track
         $name = $TrackNames[$track]
+        if (-not $apiReady) {
+            $card.Title.Text = "$($name): manual updates"
+            $card.Detail.Text = 'Auto-updates disabled; check GitHub releases (existing shader cache is preserved).'
+            $card.Button.Text = 'Manual updates'
+            $card.Button.Enabled = $false
+            $card.Switch.Enabled = $false
+            $card.Rollback.Enabled = $false
+            continue
+        }
         $here = Get-TrackRow $track
         $card.Switch.Enabled = [bool]$here.Folder -and -not $here.Mine
         $card.Switch.Text = $(if ($here.Mine) { 'In use' } else { 'Switch to' })
         $nHist = @(Get-TrackHistory $track).Count
         $card.Rollback.Enabled = [bool]$here.Folder
         $card.Rollback.Text = $(if ($nHist) { "Roll back ($nHist)" } else { 'Roll back...' })
-        if ($failed) { $card.Title.Text = "$($name): newest not known"; $card.Detail.Text = "Release server not reached ($failed)."; $card.Button.Enabled = $false; continue }
+        if ($failed) { $card.Title.Text = "$($name): newest not known"; $card.Detail.Text = "Update host not reached ($failed)."; $card.Button.Enabled = $false; continue }
         if (-not $script:landingReleases) { continue }
         $r = Select-TrackRelease $script:landingReleases $track
         if (-not $r) { $card.Title.Text = "$($name): none yet"; $card.Detail.Text = 'No build of this track has a package.'; $card.Button.Enabled = $false; continue }
@@ -944,7 +954,9 @@ function Update-ReleaseCards([string]$failed = '') {
 $landingTimer = New-Object System.Windows.Forms.Timer
 $landingTimer.Interval = 250
 $script:landingFetch = $null
-function Start-ReleaseCards { }
+function Start-ReleaseCards {
+    if (-not (Test-UpdateApiConfigured)) { Update-ReleaseCards; return }
+}
 $landingTimer.Add_Tick({
     $f = $script:landingFetch
     if (-not $f -or -not $f.Task.IsCompleted) { return }
@@ -972,7 +984,7 @@ function Restart-InLauncher([string]$track) {
 }
 function Switch-LauncherTrack([string]$track) {
     if (-not (Get-TrackFolder $track)) { Get-NewestOfTrack $track; return }
-    if (@(Get-GameProcesses).Count) { [void][System.Windows.Forms.MessageBox]::Show('The game is running: close it, then switch.', 'larp-more-better'); return }
+    if (@(Get-GameProcesses).Count) { [void][System.Windows.Forms.MessageBox]::Show('The game is running: close it, then switch.', 'larp'); return }
     if ($track -eq 'experimental') {
         $bj = Read-BuildJson (Get-TrackFolder $track)
         if ($bj -and $bj.version -and -not (Confirm-ExperimentalBehind ([string]$bj.version))) { return }
@@ -986,7 +998,7 @@ function Show-Rollback([string]$track) {
         [void][System.Windows.Forms.MessageBox]::Show("No older version of $($TrackNames[$track]) is kept yet.`r`n`r`nRollback starts with RC8.2: from its next update on, the last $RollbackKeep versions of each track are kept, each in a folder of its own with its settings and shader cache, and you can go back to any of them here.", 'Roll back', 'OK', 'Information')
         return
     }
-    if (@(Get-GameProcesses).Count) { [void][System.Windows.Forms.MessageBox]::Show('The game is running: close it, then roll back.', 'larp-more-better'); return }
+    if (@(Get-GameProcesses).Count) { [void][System.Windows.Forms.MessageBox]::Show('The game is running: close it, then roll back.', 'larp'); return }
     $f = New-Object System.Windows.Forms.Form
     Set-LarpWindow $f
     $f.Text = "Roll back $($TrackNames[$track])"
@@ -1017,7 +1029,7 @@ function Show-Rollback([string]$track) {
     Restart-InLauncher $track
 }
 
-# An Experimental build older than the newest Release Candidate (by release time) lacks the
+# An Experimental build older than the newest Release Candidate (by release time on the configured update host) lacks the
 # stable build's fixes: installing, switching to or playing it waits for a warning the user ticks and accepts,
 # once per build (experimental-behind-ok.txt beside bin\). $releases: the release list ($null: the landing
 # cards', if fetched; not known: not blocked).
@@ -1065,6 +1077,10 @@ function Confirm-ExperimentalBehind([string]$tag, [object[]]$releases = $null) {
     $true
 }
 function Get-NewestOfTrack([string]$track) {
+    if (-not (Test-UpdateApiConfigured)) {
+        if ($out) { $out.AppendText("Auto-updates disabled; check GitHub releases.`r`n") }
+        return
+    }
     if (-not $script:landingReleases) { return }
     $r = Select-TrackRelease $script:landingReleases $track
     if (-not $r) { return }
@@ -1074,7 +1090,7 @@ function Get-NewestOfTrack([string]$track) {
         if ($installed.Version -eq $r.tag_name) { return }
         $json = ''
         $vj = @($r.assets | Where-Object { $_.name -eq 'version.json' })[0]
-        if ($vj) { try { $json = [string](Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 -Uri $vj.browser_download_url -Headers @{ 'User-Agent' = 'larp-more-better-launcher' }).Content } catch { } }
+        if ($vj) { try { $json = [string](Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri $vj.browser_download_url -Headers @{ 'User-Agent' = 'larp-launcher' }).Content } catch { } }
         $script:pendingUpdate = [pscustomobject]@{ Release = $r; Verdict = (Get-ShaderVerdict $json $installed) }
         Invoke-Update
         return
@@ -1093,7 +1109,7 @@ function Get-NewestOfTrack([string]$track) {
             $lines = Install-TrackBuild $track $r $target $row.Folder
             $out.AppendText((@($lines) -join "`r`n") + "`r`n")
             Update-Tracks; Update-ReleaseCards
-            if ([System.Windows.Forms.MessageBox]::Show("$($TrackNames[$track]) is now $($r.tag_name) in $target.`r`n`r`nSwitch to it now?", 'larp-more-better', 'YesNo') -eq 'Yes') {
+            if ([System.Windows.Forms.MessageBox]::Show("$($TrackNames[$track]) is now $($r.tag_name) in $target.`r`n`r`nSwitch to it now?", 'larp', 'YesNo') -eq 'Yes') {
                 Restart-InLauncher $track
             }
         } catch {
@@ -1116,11 +1132,12 @@ New-ReleaseCard $script:page 'rc' 10 58 555 70 | Out-Null
 New-ReleaseCard $script:page 'experimental' 575 58 555 70 | Out-Null
 
 $script:y = 142
-Add-Label 'Title executable or folder (Xbox Series GDK)' ($script:y + 3) 10 330 | Out-Null
+Add-Label 'Title folder (the one with MicrosoftGame.config)' ($script:y + 3) 10 330 | Out-Null
 $gameBox = New-Object System.Windows.Forms.TextBox
 $gameBox.Location = New-Object System.Drawing.Point(345, $script:y)
 $gameBox.Size = New-Object System.Drawing.Size(560, 24)
-# Restore any previously configured or colocated GDK title path if none is currently set.
+# The game found on this PC (setup.ps1 Find-GameDir) when no folder is set yet, or the set one is gone: set
+# at once (it holds MicrosoftGame.config), said on the Setup tab.
 $script:gameFound = ''
 if (-not ((Get-GameDir) -and (Test-GameDir (Get-GameDir)))) {
     try { $script:gameFound = Find-GameDir } catch { }
@@ -1164,9 +1181,12 @@ $bNr = Add-Step 'nr' 'DLSS 5 model (not included)' 'Add DLSS 5 model...'
 $bNr.Visible = $false
 $bDlssVer = Add-Step 'dlssver' 'DLSS and Streamline versions (installed)' 'View versions...'
 $bDlssVer.Add_Click({ Show-DlssVersions; $status['dlssver'].Text = Get-DlssVersionsText })
+$bVise = Add-Step 'plugins' 'Optional plugins (mods\ folder)' 'Open mods folder'
+# External plugins are user-supplied in the mods\ folder.
+$bVise.Visible = $false
 $bSaves = Add-Step 'saves' 'Game saves from other builds' 'Import saves...'
 $bUpdate = Add-Step 'update' 'Updates' 'Disabled (local build)'
-$status['update'].Text = 'Auto-updates disabled (local Epoch-3 build)'
+$status['update'].Text = 'Auto-updates disabled; check GitHub releases'
 $bUpdate.Visible = $false
 $trackButtons = @{}
 $trackButtons['rc'] = Add-Step 'track_rc' 'Release Candidate track' 'Disabled'
@@ -1180,7 +1200,7 @@ $script:col = 0
 Add-Heading 'Start'
 $consoles = @(@('Xbox Series X (best picture, 12 GB+ video memory)', 'x'), @('Xbox Series S (for cards with 8 GB)', 's'))
 $cConsole = Add-Choice '_console' 'Console' $consoles $console 'Which Xbox the game thinks it runs on. Series X: full detail and textures (12 GB+ of video memory). Series S: lower detail for 8 GB cards. Ultrawide and 16:10 sizes need the Series X.'
-Add-Choice 'movies' 'Intro and movies' @(@('Play them (the game''s)', 'off'), @('Skip the intro', 'intro'), @('Skip logos and intros', 'once'), @('Skip every movie', 'all')) 'off' 'Skip the intro: straight to the menu, no later movie skipped. Logos and intros: startup logos and intro only (keeps in-world videos playing). Every movie: skips looping menu video backgrounds too.' | Out-Null
+Add-Choice 'movies' 'Intro and movies' @(@('Play them (the game''s)', 'off'), @('Skip the intro', 'intro'), @('Skip logos and intros', 'once'), @('Skip every movie', 'all')) 'off' 'Skip the intro: straight to the menu, no later movie skipped. Logos and intros: startup logos and intro only (keeps in-world TVs playing). Every movie: the looping menu backgrounds too, which then stay dark. Controls Bink movie playback.' | Out-Null
 $leftEnd = $script:y
 $script:col = 570; $script:y = $startTop + 26
 Start-Group
@@ -1220,19 +1240,23 @@ function Update-Status {
     $two = @(Get-Gpus).Count -ge 2
     $status['pref'].Text = if (Test-GpuPreference) { "High performance (set$(if ($script:prefAuto) { ' automatically' }))" } elseif ($script:prefError) { "Not set automatically ($($script:prefError)): use the button" } else { 'Not set: Windows may pick the built-in GPU' }
     $bPref.Enabled = -not (Test-GpuPreference)
-    $status['hags'].Text = if (Test-Hags) { 'On' } else { 'Off: DLSS frame generation needs it (turn on, then restart Windows)' }
-    $bHags.Enabled = -not (Test-Hags)
+    $hags = Get-HagsStatus
+    $status['hags'].Text = $hags.StatusText
+    $bHags.Enabled = -not ($hags.Enabled -and $hags.Explicit)
     $nrHave = @('standard', 'fp16') | Where-Object {
         $d = Join-Path $Bin "dlssnr\$_"
         (Test-Path -LiteralPath (Join-Path $d 'nvngx_dlssnr.dll')) -or @(Get-ChildItem -LiteralPath $d -Filter *.rar -ErrorAction SilentlyContinue).Count
     }
-    $status['nr'].Text = if ($nrHave) { "Added: $($nrHave -join ', ') (Picture tab turns it on)" } else { 'Not added (optional; choose a local model file via Add DLSS 5 model...)' }
+    $status['nr'].Text = if ($nrHave) { "Added: $($nrHave -join ', ') (Picture tab turns it on)" } else { 'Not added: the newest and the patched build for RTX 20, 30 and 40 can be added locally (Add DLSS 5 model...)' }
     if ($status.Contains('dlssver')) { $status['dlssver'].Text = if ($isNvidia) { Get-DlssVersionsText } else { 'NVIDIA cards only' } }
+    $status['plugins'].Text = 'Place optional .dll / .asi plugins in mods\ or bin\mods\.'
     $tabs.TabPages[0].Text = if ($dir -and (Test-GameDir $dir)) { 'Setup' } else { 'Setup (!)' }
     if (Get-Command Update-SavesStatus -ErrorAction SilentlyContinue) { Update-SavesStatus }
     if (Get-Command Update-ModsPage -ErrorAction SilentlyContinue) { Update-ModsPage }
     if (Get-Command Update-Sidebar -ErrorAction SilentlyContinue) { Update-Sidebar }
 }
+function Get-PluginVersion { $null }
+function Install-PluginBundle([string]$zip) { 'Place optional plugins in mods\.' }
 # Runs a step of setup.ps1 and shows what it wrote.
 function Invoke-Step([scriptblock]$step) {
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
@@ -1247,15 +1271,12 @@ function Invoke-Step([scriptblock]$step) {
     }
 }
 $browse.Add_Click({
-    $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Title = 'Select your Xbox Series (GDK) executable'
-    $d.Filter = 'Xbox Series (GDK) executable (*.exe)|*.exe|All files (*.*)|*.*'
-    $init = if ($gameBox.Text -and (Test-Path -LiteralPath $gameBox.Text)) { $gameBox.Text } else { Find-GameDir }
-    if ($init) {
-        $d.InitialDirectory = if (Test-Path -LiteralPath $init -PathType Leaf) { Split-Path -Parent $init } else { $init }
-    }
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = 'The GDK title folder: the one with MicrosoftGame.config'
+    if ($gameBox.Text -and (Test-Path -LiteralPath $gameBox.Text)) { $d.SelectedPath = $gameBox.Text }
+    elseif ($f_ = Find-GameDir) { $d.SelectedPath = $f_ }
     if ($d.ShowDialog() -eq 'OK') {
-        $gameBox.Text = $d.FileName
+        $gameBox.Text = $d.SelectedPath
         Invoke-Step { [void](Set-GameDir $gameBox.Text) }
     }
 })
@@ -1270,11 +1291,172 @@ if (-not (Test-GpuPreference)) {
     try { [void](Set-GpuPreference -Yes -Always 6>$null); $script:prefAuto = Test-GpuPreference } catch { $script:prefError = $_.Exception.Message }
 }
 $bHags.Add_Click({ Start-Process 'ms-settings:display-advancedgraphics' })
-# ---- Optional user-supplied NVIDIA NGX / DLSS-NR local file helpers (remote downloads disabled) ----
+# ---- GraphicsMods: the files larp can't ship (GraphicsMods.7z, from the community), taken only by checksum ----
+# bin\graphicsmods.sha256 lists every file the launcher accepts from the pack (its folder's paths); a file is used only
+# when its SHA-256 is on that list. The pack is chosen once (the .7z, or SHA256SUMS.txt in its unpacked folder) and
+# remembered in graphicsmods-source.txt beside bin\. A .7z is read with Windows' own tar (Windows 11), else 7-Zip.
+$gmSums = Join-Path $Bin 'graphicsmods.sha256'
+$gmSource = Join-Path $Root 'graphicsmods-source.txt'
+function Get-GraphicsModsSums {
+    $m = @{}
+    if (Test-Path -LiteralPath $gmSums) {
+        foreach ($l in Get-Content -LiteralPath $gmSums) { if ($l -match '^([0-9a-f]{64})\s+\*?(.+)$') { $m[$Matches[2].Trim().Replace('\', '/')] = $Matches[1] } }
+    }
+    $m
+}
+function Test-GraphicsModsFile([string]$path, [string]$rel) {
+    $want = (Get-GraphicsModsSums)[$rel]
+    $want -and (Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $want
+}
+# Optional user-supplied local graphics runtime pack, verified by SHA-256 against bin\graphicsmods.sha256.
+$gmUrl = ''
+$gmDownloaded = Join-Path $env:LOCALAPPDATA 'larp\GraphicsRuntime.7z'
+$gmAssetBase = ''
+# A pack path's prefix -> its own archive and what to call it.
+$gmAssets = [ordered]@{
+    'dlss-nr/nvngx_dlssnr_2026_10_16/'                     = @('nvngx_dlssnr_2026_10_16.7z', 'the DLSS 5 model (RTX 50)')
+    'dlss-nr/nvngx_dlssnr_compat-fp16-310_9_16-cuda13_4_3/' = @('nvngx_dlssnr_compat-fp16-310_9_16-cuda13_4_3.7z', 'the DLSS 5 model, FP16 build (RTX 20, 30 and 40)')
+    'reflex2-latewarp/'                                    = @('reflex2-latewarp.7z', 'Reflex 2 Frame Warp')
+}
+function Get-GraphicsModsAsset([string]$rel) { foreach ($k in $gmAssets.Keys) { if ($rel.StartsWith($k)) { return $gmAssets[$k] } }; $null }
+# $url downloaded to $dest (the window kept alive, progress on the status line); $dest, or $null.
+function Save-GraphicsModsDownload([string]$url, [string]$dest, [string]$what) {
+    $part = "$dest.part"
+    New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+    Add-Type -AssemblyName System.Net.Http
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $client = [System.Net.Http.HttpClient]::new()
+    $client.Timeout = [TimeSpan]::FromMinutes(60)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('larp-launcher')
+    $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+    try {
+        $response = $client.GetAsync($url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        if (-not $response.IsSuccessStatusCode) { throw "the download was refused ($([int]$response.StatusCode))" }
+        $size = [long]$response.Content.Headers.ContentLength
+        $in = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+        $file = [IO.File]::Create($part)
+        try {
+            $buffer = New-Object byte[] (1MB); $done = 0L; $shown = -1
+            while (($n = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                $file.Write($buffer, 0, $n); $done += $n
+                $pct = if ($size -gt 0) { [int](100 * $done / $size) } else { 0 }
+                if ($pct -ne $shown) { $shown = $pct; Set-SaveState ("Downloading {0}: {1:N0} of {2:N0} MB ({3}%)" -f $what, ($done / 1MB), ($size / 1MB), $pct) }
+                [System.Windows.Forms.Application]::DoEvents()
+            }
+        } finally { $file.Dispose(); $in.Dispose() }
+        if ($size -gt 0 -and (Get-Item -LiteralPath $part).Length -ne $size) { throw 'the download ended early: try again' }
+        Move-Item -LiteralPath $part -Destination $dest -Force
+        Set-SaveState "Downloaded $what (each file is checked by its checksum before it is used)"
+        $dest
+    } catch {
+        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+        [void][System.Windows.Forms.MessageBox]::Show("Could not download $($what): $($_.Exception.Message)`r`n`r`n$url", 'GraphicsMods')
+        $null
+    } finally { $client.Dispose(); $form.Cursor = [System.Windows.Forms.Cursors]::Default }
+}
+function Save-GraphicsModsPack { Save-GraphicsModsDownload $gmUrl $gmDownloaded 'the GraphicsMods pack' }
+# The file $rel (its leaf name) taken out of a .7z ($archive) or a folder, with its checksum on the list; its path in
+# $tmp (or the folder), or $null. Windows' tar reads .7z on Windows 11; else 7-Zip.
+function Get-GraphicsModsFromSource([string]$src, [string]$rel, [string]$tmp) {
+    if (Test-Path -LiteralPath $src -PathType Container) {
+        $f = Join-Path $src ($rel.Replace('/', '\'))
+        if (Test-GraphicsModsFile $f $rel) { return $f }
+        return @(Get-ChildItem -LiteralPath $src -Recurse -File -Filter (Split-Path -Leaf $rel) -ErrorAction SilentlyContinue | Where-Object { Test-GraphicsModsFile $_.FullName $rel })[0].FullName
+    }
+    $leaf = Split-Path -Leaf $rel
+    # Every entry of that name (an archive of one part has no pack folders): each checked below.
+    $entries = @(& tar.exe -tf $src 2>$null | Where-Object { (Split-Path -Leaf $_.Replace('/', '\').TrimEnd('\')) -eq $leaf })
+    foreach ($e in $entries) { & tar.exe -xf $src -C $tmp $e 2>$null }
+    $seven = $null
+    if (-not @(Get-ChildItem -LiteralPath $tmp -Recurse -File).Count) {
+        $seven = @("$env:ProgramFiles\7-Zip\7z.exe", "${env:ProgramFiles(x86)}\7-Zip\7z.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($seven) { & $seven x $src "-o$tmp" -y -r $leaf 2>&1 | Out-Null }
+    }
+    $found = @(Get-ChildItem -LiteralPath $tmp -Recurse -File -Filter $leaf | Where-Object { Test-GraphicsModsFile $_.FullName $rel })[0].FullName
+    if (-not $found -and -not $entries.Count -and -not $seven) { throw "this Windows can't open .7z files: install 7-Zip, or unpack $(Split-Path -Leaf $src) (Windows 11's Extract All) and choose the file in its folder" }
+    $found
+}
+# The whole pack: the one chosen before, else the one downloaded before, else downloaded now (or, No, chosen by
+# hand: a .7z or the unpacked folder); $null when none.
+function Get-GraphicsModsSource([switch]$Ask) {
+    if (-not $Ask -and (Test-Path -LiteralPath $gmSource)) {
+        $s = ([string](Get-Content -LiteralPath $gmSource -TotalCount 1)).Trim()
+        if ($s -and (Test-Path -LiteralPath $s)) { return $s }
+    }
+    if (-not $Ask -and (Test-Path -LiteralPath $gmDownloaded)) { return $gmDownloaded }
+    $a = [System.Windows.Forms.MessageBox]::Show("Choose a local optional graphics runtime archive or unpacked folder you already have (verified by SHA-256 against bin\graphicsmods.sha256).", 'GraphicsMods pack', 'YesNoCancel')
+    if ($a -eq 'Cancel') { return $null }
+    if ($a -eq 'Yes') {
+        $s = Save-GraphicsModsPack
+        if ($s) { try { Set-Content -LiteralPath $gmSource -Value $s -Encoding UTF8 } catch { } }
+        return $s
+    }
+    $d = New-Object System.Windows.Forms.OpenFileDialog
+    $d.Title = 'The GraphicsMods pack: GraphicsMods.7z, or SHA256SUMS.txt in its unpacked folder'
+    $d.Filter = 'GraphicsMods pack (GraphicsMods.7z, SHA256SUMS.txt)|*.7z;SHA256SUMS.txt|All files|*.*'
+    if ($d.ShowDialog() -ne 'OK') { return $null }
+    $s = if ($d.FileName -like '*.7z') { $d.FileName } else { Split-Path -Parent $d.FileName }
+    try { Set-Content -LiteralPath $gmSource -Value $s -Encoding UTF8 } catch { }
+    $s
+}
+# Pack file $rel (e.g. dlss-nr/.../nvngx_dlssnr.dll) copied to $dest when its checksum is on the list; $true when
+# done. Where it is, in order: a pack chosen or downloaded before; its own archive (downloaded once, asked first);
+# the whole pack (asked).
+function Install-GraphicsModsFile([string]$rel, [string]$dest) {
+    if (-not (Get-GraphicsModsSums)[$rel]) { throw "$rel is not a file the launcher accepts (bin\graphicsmods.sha256)" }
+    $asset = Get-GraphicsModsAsset $rel
+    $sources = [System.Collections.Generic.List[object]]::new()
+    foreach ($known in @($(if (Test-Path -LiteralPath $gmSource) { ([string](Get-Content -LiteralPath $gmSource -TotalCount 1)).Trim() }), $gmDownloaded)) {
+        if ($known -and (Test-Path -LiteralPath $known)) { $sources.Add(@('have', $known)) }
+    }
+    if ($asset) { $sources.Add(@('asset', $asset)) }
+    $sources.Add(@('pack', $null))
+    foreach ($s in $sources) {
+        $src = switch ($s[0]) {
+            'have' { $s[1] }
+            'asset' {
+                $file = Join-Path $env:LOCALAPPDATA "larp\$($s[1][0])"
+                if (Test-Path -LiteralPath $file) { $file }
+                elseif ($false) { } else { $null }
+            }
+            'pack' { Get-GraphicsModsSource -Ask }
+        }
+        if (-not $src) { continue }
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('larp-gm-' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Force $tmp | Out-Null
+            $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+            $found = Get-GraphicsModsFromSource $src $rel $tmp
+            if ($found) {
+                New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
+                Copy-Item -LiteralPath $found -Destination $dest -Force
+                if (Test-GraphicsModsFile $dest $rel) { return $true }
+            }
+        } catch {
+            [void][System.Windows.Forms.MessageBox]::Show("GraphicsMods: $($_.Exception.Message)", 'GraphicsMods')
+            return $false
+        } finally {
+            $form.Cursor = [System.Windows.Forms.Cursors]::Default
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if ($s[0] -eq 'pack') { break }
+    }
+    [void][System.Windows.Forms.MessageBox]::Show("$(Split-Path -Leaf $rel) could not be found with a checksum the launcher accepts (bin\graphicsmods.sha256).", 'GraphicsMods')
+    $false
+}
+# The DLSS 5 model that suits this card put in place: the standard build for RTX 50 (in the package; the pack's
+# where it is missing), the FP16 build from the pack for every other card. $true when the build is there.
+$gmNrStandard = 'dlss-nr/nvngx_dlssnr_2026_10_16/nvngx_dlssnr.dll'
+$gmNrFp16 = 'dlss-nr/nvngx_dlssnr_compat-fp16-310_9_16-cuda13_4_3/nvngx_dlssnr.dll'
 function Install-DlssNrForCard([bool]$rtx50) {
     $build = if ($rtx50) { 'standard' } else { 'fp16' }
-    if (-not (Test-DlssNrBuild $build)) {
-        if (-not (Add-DlssNrModel)) { return $false }
+    $dest = Join-Path $Bin "dlssnr\$build\nvngx_dlssnr.dll"
+    $rel = if ($rtx50) { $gmNrStandard } else { $gmNrFp16 }
+    if (-not (Test-GraphicsModsFile $dest $rel)) {
+        if (-not $rtx50) {
+            Set-SaveState 'DLSS 5: your card is older than RTX 50, so it takes the FP16 build, from the GraphicsMods pack'
+        }
+        if (-not (Install-GraphicsModsFile $rel $dest)) { return $false }
     }
     Set-ChoiceValue 'dlss_nr_build' $build
     Set-ChoiceValue 'dlss_nr' 'on'
@@ -1284,16 +1466,31 @@ function Install-DlssNrForCard([bool]$rtx50) {
 function Test-MfgUnlockerAvailable([string]$GpuName, [string]$BinPath) {
     if ($GpuName -match 'RTX\s*40[0-9]{2}') { return $true }
     if ($GpuName -notmatch 'RTX\s*(20|30)[0-9]{2}') { return $false }
-    $folder = Join-Path $BinPath 'mfg'
-    foreach ($name in 'winmm.dll', 'MFGUnlocker.dll') {
-        if (Test-Path -LiteralPath (Join-Path $folder $name) -PathType Leaf) { return $true }
-    }
-    return $false
+    return (Test-MfgUnlockerDll $BinPath)
 }
-# A DLSS 5 model file chosen locally and added (a .rar is unpacked) into bin\dlssnr\<standard|fp16>; $true when added.
+function Test-WizardMfgOn([string]$Mode, [string]$GpuName, [string]$BinPath) {
+    $Mode -eq 'on' -or ($Mode -eq 'auto' -and (Test-MfgUnlockerAvailable $GpuName $BinPath))
+}
+# Install the optional NGX provider from GraphicsMods when selected.
+function Install-Reflex2 {
+    foreach ($f in @('nvngx_latewarp.dll')) {
+        $dest = Join-Path $Bin "reflex2\$f"
+        $rel = "reflex2-latewarp/$f"
+        if (Test-GraphicsModsFile $dest $rel) { continue }
+        if (-not (Install-GraphicsModsFile $rel $dest)) { return $false }
+    }
+    $true
+}
+
+# Optional user-supplied DLSS-NR runtime binary picker (no external downloads).
+$nrDiscordInvite = ''
+$nrDiscordNewest = ''
+$nrDiscordPatched = ''
+function Show-DlssNrDiscord { $true }
+# A DLSS 5 model file chosen and added (a .rar is unpacked) into bin\dlssnr\<standard|fp16>; $true when added.
 function Add-DlssNrModel {
     $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Title = 'DLSS 5 model: nvngx_dlssnr.dll, or a local .rar / .dll'
+    $d.Title = 'DLSS 5 model: nvngx_dlssnr.dll (RTX Remix 1.6), or the FP16 build''s .rar or .dll'
     $d.Filter = 'DLSS 5 model (*.dll;*.rar)|*.dll;*.rar'
     if ($d.ShowDialog() -ne 'OK') { return $false }
     $file = Get-Item -LiteralPath $d.FileName
@@ -1323,7 +1520,9 @@ function Test-DlssNrBuild([string]$build) {
     $d = Join-Path $Bin "dlssnr\$build"
     (Test-Path -LiteralPath (Join-Path $d 'nvngx_dlssnr.dll'))
 }
-$bNr.Add_Click({ [void](Add-DlssNrModel) })
+$bNr.Add_Click({ if (Show-DlssNrDiscord) { [void](Add-DlssNrModel) } })
+$bVise.Add_Click({ Install-PluginBundleFromZip })
+function Install-PluginBundleFromZip { [void][System.Windows.Forms.MessageBox]::Show('Place optional .dll / .asi plugins in the mods\ folder.', 'Plugins') }
 
 # ================= HDR pictures in the launcher =================
 # Windows Forms draws SDR only. With Windows HDR on, larp.exe hdr-view puts a window of its own over a picture
@@ -1485,9 +1684,11 @@ function Show-ImportResult([scriptblock]$step) {
         [void][System.Windows.Forms.MessageBox]::Show("Not imported: $($_.Exception.Message)", 'Import game saves')
     } finally {
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
+        $script:wzFound = $null
         Update-Status
     }
     Update-SavesStatus
+    if ($wizard -and $wizard.Visible -and $script:wzAt -eq 'saves') { Update-WizardStep }
 }
 function Invoke-SaveImport([string]$source, [string]$label) {
     $slots = @(Get-SaveSlots (Join-Path $source 'saves'))
@@ -1519,7 +1720,7 @@ function Show-SaveImporter {
     $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Theme.Back; $d.ForeColor = $Theme.Text
     $l = New-Object System.Windows.Forms.Label
-    $l.Text = if ($found.Count) { "Places on this PC with saves, newest first ($($found.Count)). Choose one to see its saves below. Import all replaces this install's saves; Add the ticked saves keeps the rest of yours. Either way yours are kept first in data\$SaveTitle\save-backups, and your title settings stay as they are." } else { 'No other saves found in the usual places (runtime folders in %LOCALAPPDATA%, packages near this one, on the Desktop, in Downloads and Documents, beside the title folder). Choose a folder or a zip of saves.' }
+    $l.Text = if ($found.Count) { "Places on this PC with saves, newest first ($($found.Count)). Choose one to see its saves below. Import all replaces this install's saves; Add the ticked saves keeps the rest of yours. Either way yours are kept first in data\$SaveTitle\save-backups, and your game settings stay as they are." } else { 'No other saves found in the usual places (larp''s folders in %LOCALAPPDATA%, packages near this one, on the Desktop, in Downloads and Documents, beside the game). Choose a folder or a zip of saves.' }
     $l.Location = New-Object System.Drawing.Point(12, 8); $l.Size = New-Object System.Drawing.Size(876, 40)
     $d.Controls.Add($l)
     $lv = New-Object System.Windows.Forms.ListView
@@ -1597,6 +1798,7 @@ function Show-SaveImporter {
             $f = [pscustomobject]@{ Path = $src; Build = "chosen: $([IO.Path]::GetFileName($path))"; Count = $(if ($sum) { $sum.Count } else { 0 }); Modified = $(if ($sum) { $sum.Modified } else { $null }) }
             $it = & $addSource $f
             $lv.SelectedItems.Clear(); $it.Selected = $true; $it.EnsureVisible()
+            & $fillSaves
         } catch { $l2.Text = "Not read: $($_.Exception.Message)" }
     }
     $bZip.Add_Click({
@@ -1632,8 +1834,9 @@ function Show-SaveImporter {
 $bSaves.Add_Click({ Show-SaveImporter })
 
 # ================= updates =================
-# At each start (options.ini's updates; Game tab) and on the button: checks for releases if enabled.
-# Checked in the background (a timer polls it), so the window never waits on the network.
+# At each start (options.ini's updates; Game tab) and on the button: the newest release on the configured update host of
+# the chosen kind, newer than this build, with whether it builds the shaders again (updater.ps1). Checked in
+# the background (a timer polls it), so the window never waits on the network.
 $script:pendingUpdate = $null
 $script:updateCheck = $null
 $updateTimer = New-Object System.Windows.Forms.Timer
@@ -1647,20 +1850,22 @@ function Stop-UpdateCheck([string]$text) {
     if ($wizard -and $wizard.Visible -and $script:wzAt -eq 'home') { Update-WizardStep }
 }
 function Start-UpdateCheck([bool]$byHand = $false) {
-    $status['update'].Text = 'Auto-updates disabled (local Epoch-3 build)'
-    $bUpdate.Enabled = $false
-    return
+    if (-not (Test-UpdateApiConfigured)) {
+        Stop-UpdateCheck 'Auto-updates disabled; check GitHub releases'
+        $bUpdate.Enabled = $false
+        return
+    }
     if ($script:updateCheck) { return }
     $installed = Get-InstalledBuild $Root
-    if (-not $installed) { $status['update'].Text = 'Local Epoch-3 build'; return }
+    if (-not $installed) { $status['update'].Text = 'Auto-updates disabled; check GitHub releases'; return }
     $setting = Get-Choice 'updates'
     if ($setting -eq 'off') { if (-not $byHand) { $status['update'].Text = "$($installed.Version): not checked at start (Game tab, Updates)"; return }; $setting = 'auto' }
     try {
         Add-Type -AssemblyName System.Net.Http
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $client = [System.Net.Http.HttpClient]::new()
-        $client.Timeout = [TimeSpan]::FromSeconds(20)
-        $client.DefaultRequestHeaders.UserAgent.ParseAdd('larp-more-better-launcher')
+        $client.Timeout = [TimeSpan]::FromSeconds(8)
+        $client.DefaultRequestHeaders.UserAgent.ParseAdd('larp-launcher')
         $script:updateCheck = @{ Client = $client; Task = $client.GetStringAsync($UpdateApi); Stage = 'releases'; Installed = $installed; Channel = (Get-UpdateChannel $setting $installed); Release = $null }
     } catch { $status['update'].Text = "$($installed.Version): not checked ($($_.Exception.Message))"; return }
     $status['update'].Text = "$($installed.Version): checking for updates..."
@@ -1685,7 +1890,7 @@ $updateTimer.Add_Tick({
     if ($c.Stage -eq 'releases') {
         if (-not $ok) {
             $why = if ($c.Task.Exception) { $c.Task.Exception.GetBaseException().Message } else { 'timed out' }
-            Stop-UpdateCheck "$($c.Installed.Version): release server not reached ($why)"
+            Stop-UpdateCheck "$($c.Installed.Version): Update host not reached ($why)"
             return
         }
         try { $releases = @($c.Task.Result | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $releases = @() }
@@ -1703,6 +1908,11 @@ $updateTimer.Add_Tick({
 # and so this button, is hidden, and a hidden button's PerformClick does nothing.)
 $bUpdate.Add_Click({ Invoke-Update })
 function Invoke-Update {
+    if (-not (Test-UpdateApiConfigured)) {
+        Stop-UpdateCheck 'Auto-updates disabled; check GitHub releases'
+        $bUpdate.Enabled = $false
+        return
+    }
     $p = $script:pendingUpdate
     if (-not $p) { Start-UpdateCheck $true; return }
     $r = $p.Release
@@ -1712,7 +1922,7 @@ function Invoke-Update {
     $track = Get-BuildTrack $r.tag_name
     if ($track -eq 'experimental' -and -not (Confirm-ExperimentalBehind $r.tag_name)) { return }
     $keepText = ''
-    $own = Show-TrackQuestion 'larp-more-better update' ("Update to {0}, {1}? A {2:N0} MB download.`r`n`r`n{3}`r`n`r`nKept: options.ini (new options added at their defaults), bindings.ini, your saves, the shader cache, and logs. The launcher starts again when it is done." -f $r.tag_name, $r.name, ($asset.Size / 1MB), $note) $keepText 'Update'
+    $own = Show-TrackQuestion 'larp update' ("Update to {0}, {1}? A {2:N0} MB download.`r`n`r`n{3}`r`n`r`nKept: options.ini (new options added at their defaults), bindings.ini, your saves, the shader cache, logs, and your mods. The launcher starts again when it is done." -f $r.tag_name, $r.name, ($asset.Size / 1MB), $note) $keepText 'Update'
     if ($null -eq $own) { return }
     # RC8.2 on: every update goes into a version folder of its own, and this build stays for rollback.
     $own = $true
@@ -1815,7 +2025,7 @@ function Install-TrackBuild([string]$track, $release, [string]$target, [string]$
     $lines = @()
     if (-not $from) { $from = $(if (Get-TrackFolder $track) { Get-TrackFolder $track } else { $Root }) }
     $n = Copy-PlayerFiles $from $target
-    $lines += "Into $($target): $n of your files and folders from this install (settings, title path, Streamline, optional models)."
+    $lines += "Into $($target): $n of your files and folders from this install (settings, game folder, Streamline, and optional runtime files)."
     $lines += Install-Update $target $release {
         param($t)
         $out.AppendText("$t`r`n"); $out.Refresh()
@@ -1833,15 +2043,19 @@ function Invoke-Track([string]$track) {
         Switch-LauncherTrack $track
         return
     }
+    if (-not (Test-UpdateApiConfigured)) {
+        $out.AppendText("$($TrackNames[$track]): auto-updates disabled; check GitHub releases.`r`n")
+        return
+    }
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $releases = @(Invoke-RestMethod -Uri $UpdateApi -TimeoutSec 20 -Headers @{ 'User-Agent' = 'larp-more-better-launcher' } | ForEach-Object { $_ })
+        $releases = @(Invoke-RestMethod -Uri $UpdateApi -TimeoutSec 10 -Headers @{ 'User-Agent' = 'larp-launcher' } | ForEach-Object { $_ })
     } catch {
-        $out.AppendText("$($TrackNames[$track]): release server not reached ($($_.Exception.Message)).`r`n"); return
+        $out.AppendText("$($TrackNames[$track]): Update host not reached ($($_.Exception.Message)).`r`n"); return
     } finally { $form.Cursor = [System.Windows.Forms.Cursors]::Default }
     $r = Select-TrackRelease $releases $track
-    if (-not $r) { $out.AppendText("$($TrackNames[$track]): no build with a package available.`r`n"); return }
+    if (-not $r) { $out.AppendText("$($TrackNames[$track]): no build with a package on the configured update host.`r`n"); return }
     if ($track -eq 'experimental' -and -not (Confirm-ExperimentalBehind $r.tag_name $releases)) { return }
     try { $target = New-TrackFolderPath $track $r.tag_name $false } catch { $out.AppendText("$($TrackNames[$track]): $($_.Exception.Message)`r`n"); return }
     $asset = Get-PackageAssets $r
@@ -1851,17 +2065,17 @@ function Invoke-Track([string]$track) {
         $rc = Get-TrackFolder 'rc'
         $rcJson = if ($rc) { Read-BuildJson $rc } else { $null }
         $key = ''
-        if ($vj) { try { $key = [string]((Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 -Uri $vj.browser_download_url).Content | ConvertFrom-Json).shader_key } catch { } }
+        if ($vj) { try { $key = [string]((Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri $vj.browser_download_url).Content | ConvertFrom-Json).shader_key } catch { } }
         $cacheNote = if ($key -and $rcJson -and $rcJson.shader_key -eq $key) { "`r`n`r`nIts shaders are the Release Candidate's ($($rcJson.version)): it uses that install's shader cache, so nothing is built again." } else { "`r`n`r`nIts shader translator differs from the Release Candidate's (or there is none), so it keeps a shader cache of its own: the first start builds the shaders." }
     }
-    $q = "Install {0} ({1}), the newest {2} build? A {3:N0} MB download, into:`r`n{4}`r`n`r`nCopied from this install: options.ini, bindings.ini, the title path, and Streamline. This install stays as it is.{5}" -f $r.tag_name, $r.name, $TrackNames[$track], ($asset.Size / 1MB), $target, $cacheNote
+    $q = "Install {0} ({1}), the newest {2} build? A {3:N0} MB download, into:`r`n{4}`r`n`r`nCopied from this install: options.ini, bindings.ini, the game folder, Streamline, and optional runtime files. This install stays as it is.{5}" -f $r.tag_name, $r.name, $TrackNames[$track], ($asset.Size / 1MB), $target, $cacheNote
     if ($null -eq (Show-TrackQuestion "Install $($TrackNames[$track])" $q '' 'Install')) { return }
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     try {
         $lines = Install-TrackBuild $track $r $target
         $out.AppendText((@($lines) -join "`r`n") + "`r`n")
         Update-Tracks
-        if ([System.Windows.Forms.MessageBox]::Show("$($TrackNames[$track]) $($r.tag_name) is installed in $target.`r`n`r`nSwitch to it now?", 'larp-more-better', 'YesNo') -eq 'Yes') {
+        if ([System.Windows.Forms.MessageBox]::Show("$($TrackNames[$track]) $($r.tag_name) is installed in $target.`r`n`r`nSwitch to it now?", 'larp', 'YesNo') -eq 'Yes') {
             Restart-InLauncher $track
         }
     } catch {
@@ -1886,20 +2100,20 @@ Add-Choice 'screen_overlay' 'Screen overlay' @(@('On (the game''s)', 'on'), @('O
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
 Add-Heading 'Effects'
-Add-Choice 'depth_of_field' 'Depth of field' @(@('On (the game''s)', 'on'), @('Off', 'off')) 'on' 'Off skips the depth of field composite and blur pipelines (456f02b52910aabc,03c01507703d7449) at launch.' | Out-Null
+Add-Choice 'depth_of_field' 'Depth of field' @(@('On (the game''s)', 'on'), @('Off', 'off')) 'on' 'Off disables depth of field passes (LARP_DOF=0) at launch without changing LARP_SKIP_PIPELINES.' | Out-Null
 Add-Choice 'vignette' 'Screen vignette' @(@('On (the game''s)', 'on'), @('Off', 'off')) 'on' 'Off removes the screen vignette in SDR and HDR.' | Out-Null
 Add-Heading 'Ray tracing'
 Add-Choice 'rt_experimental' 'Experimental ray tracing' @(@('Off (recommended default)', 'off'), @('On (Q2+ / full-res Q3)', 'on'), @('Auto (>8 GB NVIDIA = On, <=8 GB = Off)', 'default')) 'off' 'Opt-in Experimental RT (Q2+ 32 SSR/32 probes + full-res Q3 GI). Off by default; enable only if you want experimental Q2+/Q3 RT upgrades.' | Out-Null
 Add-Choice 'rt_ultra' 'RT tuning' @(@('Off (default: the game''s)', 'off'), @('Auto (Crisp)', 'auto'), @('Crisp (2-pass denoiser)', 'crisp'), @('Max (high-end cards)', 'max'), @('Raw (1-frame, for DLSS-RR)', 'raw'), @('RR (DLSS Ray Reconstruction)', 'rr')) 'off' 'RT Ultra reflection/GI denoiser tuning (always-on Q3 NaN and double-free crash guards stay active in every mode).' | Out-Null
 Add-Choice 'rr_rt_blend' 'RR opaque denoiser bypass' @(@('Auto (off, keep game denoiser)', 'auto'), @('Bypass (0, raw 1-frame)', '0'), @('Half temporal cap (0.5)', '0.5'), @('Off (keep game denoiser)', 'off')) 'auto' 'When DLSS Ray Reconstruction is active, Auto and Off keep the game''s filtered opaque RT denoiser to prevent raw 1-spp specular boil; choose 0 or 0.5 only to experiment with bypassing it.' | Out-Null
 Add-Choice 'stream_pool_12g' '12 GB streaming pool' @(@('Auto (>=12 GB = On, <=8 GB / Series S = Off)', 'default'), @('On', 'on'), @('Off (8 GB VRAM safe)', 'off')) 'default' 'Raises streaming pool headroom on detected >=12 GB GPUs; fails closed (Off) on <=8 GB, undetected VRAM, or Series S.' | Out-Null
-Add-Choice 'ui_half' 'Half-resolution HUD / UI' @(@('Default (full resolution)', 'default'), @('On (6 GB VRAM savings)', 'on'), @('Off', 'off')) 'default' 'Renders UI planes at half resolution to save ~50 MB VRAM on 6 GB GPUs (opt-in).' | Out-Null
+Add-Choice 'ui_half' 'Half-resolution HUD / UI' @(@('Default (full resolution)', 'default'), @('On (experimental)', 'on'), @('Off', 'off')) 'default' 'Renders UI planes at half resolution to save ~50 MB VRAM on 6 GB GPUs (opt-in).' | Out-Null
 Add-Choice 'weather_fix' 'Seasonal weather fix' $onOff 'on' 'Fixes broken rain/weather transitions while preserving story chapter weather.' | Out-Null
 Add-Choice 'hair_tile_shadows' 'Hair tile shadows' $onOff 'on' 'Fixes missing hair shadows via tile-shadow patch.' | Out-Null
 Add-Choice 'aniso_16' '16x anisotropic filtering' $onOff 'on' 'Forces crisp 16x anisotropic texture filtering.' | Out-Null
 $rtSafe = Add-Label '' ($script:y) 10 540 $true 70
 $rtSafe.ForeColor = $Theme.Good
-function Update-RtSafe { $rtSafe.Text = if ((Get-Choice 'rt_experimental') -eq 'on') { 'Experimental ray tracing is on: every ray-tracing setting is safe to use, Ultra included (global illumination Ultra runs as full-res Q3). Ray-traced local shadows: on before the game starts. Sun shadows and soft shadows are held at Low (above it hair glows in sunlight, and soft shadows look blocky).' } else { 'Global illumination Ultra runs as High (the raw Ultra tier is broken under larp). Experimental ray tracing adds Ultra''s clean upgrades.' } }
+function Update-RtSafe { $rtSafe.Text = if ((Get-Choice 'rt_experimental') -eq 'on') { 'Experimental ray tracing is on (opt-in; global illumination Ultra runs as full-res Q3 and can over-brighten some interior mirrors). Ray-traced local shadows: on before the game starts. RT sun shadows are held at Low (above it hair glows in sunlight).' } elseif ((Get-Choice 'rt_experimental') -eq 'default') { 'Experimental ray tracing is on Auto (opt-in; enables full-res Q3 GI on >8 GB NVIDIA and can over-brighten some interior mirrors). Ray-traced local shadows: on before the game starts. RT sun shadows are held at Low (above it hair glows in sunlight).' } else { 'Global illumination Ultra runs as High (the raw Ultra tier is broken under larp). Experimental ray tracing is opt-in and can over-brighten some interior mirrors.' } }
 $choices['rt_experimental'].Add_SelectedIndexChanged({ Update-RtSafe })
 if ($isNvidia) {
     $script:deadY = $script:y
@@ -1941,13 +2155,23 @@ if ($gameRows.Count -eq 0) {
     Add-RowChoice 'upscaler_mode' 'Quality is recommended for Super Resolution. Ultra Quality renders at 0.77 of the output size and may cause shadow flicker.'
     Add-RowChoice 'upscaler_sharpening' 'Sharpening of the upscaled picture: FSR''s own under FSR, NVIDIA Image Scaling under DLSS.'
     Add-RowChoice 'texture_bias'
-    Add-RowChoice 'frame_generation' 'Pictures generated between the game''s frames (2x to 4x; FSR makes one). Which maker''s generator makes them: its tab (NVIDIA or AMD). Needs DLSS or FSR upscaling.'
+    Add-RowChoice 'frame_generation' 'Pictures generated between the game''s frames (2x to 6x; FSR makes one). On RTX 20 or 30, explicit DLSS above 2x needs a working unlocker. Set the generator on its maker''s tab.'
+    $developerModeLink = New-Object System.Windows.Forms.LinkLabel
+    $developerModeLink.Location = New-Object System.Drawing.Point(580, $script:y)
+    $developerModeLink.Size = New-Object System.Drawing.Size(540, 40)
+    $developerModeLink.LinkColor = $Theme.Text
+    $developerModeLink.Visible = $false
+    $developerModeLink.Add_LinkClicked({
+        try { Start-Process 'ms-settings:developers' } catch { Set-SaveState 'Could not open Windows Developer Mode settings.' $true }
+    })
+    $script:page.Controls.Add($developerModeLink)
+    $script:y += $developerModeLink.Height
 }
 $script:y += 4
 $which = Add-Label 'Which upscaler and which frame generator run is chosen on your card maker''s tab (NVIDIA, AMD or Intel), with its own options and fixes.' $script:y 580 540 $true 32
 $script:y += $which.Height + 12
 Add-Heading 'Owned add-ons (opt-in)'
-$ownedAddons = Add-Choice 'owned_addons' 'Additional store IDs' @(, @('None', 'none')) 'none' 'Optional comma-separated store product IDs for LARP_OWNED; None or empty for none. Only activates content already in your title files.'
+$ownedAddons = Add-Choice 'owned_addons' 'Additional store IDs' @(, @('None', 'none')) 'none' 'Optional comma-separated store product IDs for LARP_OWNED (e.g. 9EXAMPLE0001); None or empty for none. Only activates content already in your game files.'
 $ownedAddons.DropDownStyle = 'DropDown'
 if ((Get-Choice 'owned_addons') -notmatch '^(none|[a-z0-9]+(,[a-z0-9]+)*)$') { Reset-EditableChoice $ownedAddons 'none' }
 
@@ -1974,16 +2198,63 @@ if ($gameRows.Count -eq 0) {
     $vp.Location = New-Object System.Drawing.Point(195, 52)
     $vp.Size = New-Object System.Drawing.Size(340, 24)
     $script:page.Controls.Add($vp)
+    $script:visualPresetLauncherKeys = @(
+        'vignette', 'aim_vignette', 'depth_of_field', 'weather_fix', 'hair_tile_shadows', 'aniso_16',
+        'rt_ultra', 'rt_experimental', 'rt_q3_probes', 'rr_rt_blend', 'dlss_preset',
+        'stream_pool_12g', 'ui_half', 'lumasharpen', 'vibrance', 'lens_flare', 'letterbox',
+        'dark_edges', 'screen_overlay'
+    )
+    function Build-VisualPresetLines([string]$Name, $LauncherValues, $GameValues, [string[]]$NotSavedKeys = @(), [string[]]$PresetRowKeys = @(), [datetime]$When = (Get-Date)) {
+        $out = [System.Collections.Generic.List[string]]::new()
+        $out.Add("; Visual preset '$Name' (the launcher's visual and In-game settings), $($When.ToString('yyyy-MM-dd HH:mm'))")
+        $out.Add('game.* = default')
+        if ($LauncherValues) {
+            foreach ($lk in $script:visualPresetLauncherKeys) {
+                if ($LauncherValues.Contains($lk)) { $out.Add("launcher.$lk = $($LauncherValues[$lk])") }
+            }
+        }
+        if ($GameValues) {
+            foreach ($gk in $GameValues.Keys) {
+                if ($gk -notin $NotSavedKeys -and $gk -notin $PresetRowKeys) { $out.Add("$gk = $($GameValues[$gk])") }
+            }
+        }
+        return [string[]]$out.ToArray()
+    }
     function Update-VisualList {
         $vp.Items.Clear(); [void]$vp.Items.Add('(choose one to load it)')
-        if (Test-Path -LiteralPath $visualDir) { foreach ($f in Get-ChildItem -LiteralPath $visualDir -Filter *.ini | Sort-Object Name) { [void]$vp.Items.Add($f.BaseName) } }
+        if (Get-Command Get-LauncherPresetNames -ErrorAction SilentlyContinue) {
+            foreach ($n in Get-LauncherPresetNames) { [void]$vp.Items.Add($n) }
+        } else {
+            $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($d in @($visualDir, (Join-Path $Root 'presets'))) {
+                if (Test-Path -LiteralPath $d) {
+                    foreach ($f in (Get-ChildItem -LiteralPath $d -Filter *.ini | Sort-Object Name)) {
+                        if ($seen.Add($f.BaseName)) { [void]$vp.Items.Add($f.BaseName) }
+                    }
+                }
+            }
+        }
         $vp.SelectedIndex = 0
     }
     Update-VisualList
     $vp.Add_SelectedIndexChanged({
         if ($vp.SelectedIndex -le 0) { return }
-        $file = Join-Path $visualDir ($vp.SelectedItem + '.ini')
-        if (Test-Path -LiteralPath $file) { Use-LauncherPresetLines $file -NoKeys }
+        $name = [string]$vp.SelectedItem
+        $file = if (Get-Command Get-PresetFile -ErrorAction SilentlyContinue) { Get-PresetFile $name } else {
+            $u = Join-Path (Join-Path $Root 'presets') "$name.ini"
+            if (Test-Path -LiteralPath $u) { $u } else { Join-Path $visualDir "$name.ini" }
+        }
+        if (Test-Path -LiteralPath $file) {
+            try {
+                if (Get-Command Use-LauncherPreset -ErrorAction SilentlyContinue) { Use-LauncherPreset $file -NoKeys }
+                else { Use-LauncherPresetLines $file -NoKeys }
+                if (Get-Command Request-Save -ErrorAction SilentlyContinue) { Request-Save }
+                if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState "'$name' loaded; saving..." }
+            } catch {
+                if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState "Preset ${name}: $($_.Exception.Message)" $true }
+            }
+        }
+        $vp.SelectedIndex = 0
     })
     $saveVp = New-Object System.Windows.Forms.Button
     $saveVp.Text = 'Save as preset'
@@ -1992,17 +2263,22 @@ if ($gameRows.Count -eq 0) {
     $script:page.Controls.Add($saveVp)
     $saveVp.Add_Click({
         # Named by today's date (dd-MM-yyyy); a second one the same day gets (2), (3) and so on.
-        New-Item -ItemType Directory -Force $visualDir | Out-Null
+        $saveDir = Join-Path $Root 'presets'
+        New-Item -ItemType Directory -Force $saveDir | Out-Null
         $day = Get-Date -Format 'dd-MM-yyyy'
         $name = $day
-        for ($n = 2; Test-Path -LiteralPath (Join-Path $visualDir "$name.ini"); $n++) { $name = "$day ($n)" }
-        $out = [System.Collections.Generic.List[string]]::new()
-        $out.Add("; Visual preset '$name' (the launcher's In-game tab), $(Get-Date -Format 'yyyy-MM-dd HH:mm')")
-        $out.Add('game.* = default')
-        foreach ($k in $gameChoices.Keys) { if ($k -notin $notSaved -and $k -notin $presetRows) { $out.Add("$k = $(Get-GameChoice $k)") } }
-        [IO.File]::WriteAllLines((Join-Path $visualDir "$name.ini"), $out)
+        for ($n = 2; Test-Path -LiteralPath (Join-Path $saveDir "$name.ini"); $n++) { $name = "$day ($n)" }
+        $lVals = [ordered]@{}
+        foreach ($lk in $script:visualPresetLauncherKeys) {
+            if ($choices.Contains($lk)) { $lVals[$lk] = Get-Choice $lk }
+        }
+        $gVals = [ordered]@{}
+        foreach ($gk in $gameChoices.Keys) { $gVals[$gk] = Get-GameChoice $gk }
+        $out = Build-VisualPresetLines $name $lVals $gVals $notSaved $presetRows
+        [IO.File]::WriteAllLines((Join-Path $saveDir "$name.ini"), $out)
         Update-VisualList
-        if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState "Preset saved as $name (bin\presets\launcher\$name.ini)" }
+        if (Get-Command Update-LauncherPresetList -ErrorAction SilentlyContinue) { Update-LauncherPresetList }
+        if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState "Preset saved as $name (presets\$name.ini)" }
     })
     Add-Label 'Saves every row of this tab, the upscaler and frame generation as a preset named by today''s date; choosing one puts its values back (saved at once).' 56 685 440 $true 34 | Out-Null
 
@@ -2038,21 +2314,21 @@ if ($gameRows.Count -eq 0) {
             }
         })
     }
-    # "All quality options": one level put on every option of Low to Ultra, as F10 does; and Low (Series S),
-    # which applies the Series S profile values across each graphics row.
+    # "All quality options": one level put on every option of Low to Ultra, as F10 does; and Low (Performance), the
+    # wizard's: the game's own Series S value of each graphics row (12 Dec, the user's: in every settings list too).
     if ($gameChoices.Contains('quality_preset')) {
         $qp = $gameChoices['quality_preset']
-        $qp.Tag = @($qp.Tag) + , @('Low (Series S profile settings)', 'series_s')
-        [void]$qp.Items.Add('Low (Series S profile settings)')
+        $qp.Tag = @($qp.Tag) + , @('Low (Series S performance preset)', 'perf_low')
+        [void]$qp.Items.Add('Low (Series S performance preset)')
         $qp.Add_SelectedIndexChanged({
-            # A change of All quality other than the Series S low preset: the wizard's Low pick is no longer active.
-            if (-not $script:inSeriesSLow) { $script:wzQualityPick = $null }
+            # A change of All quality other than the performance preset: the wizard's Low (Performance) is no longer what holds.
+            if (-not $script:inLowPreset) { $script:wzQualityPick = $null }
             $level = Get-GameChoice 'quality_preset'
-            if ($level -eq 'series_s') {
-                if (-not $script:seriesSLowApplying) {
-                    $script:seriesSLowApplying = $true
-                    try { Set-WizardSeriesSLow; if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState 'Low (Series S profile): Series S quality values applied to every graphics row' } }
-                    finally { $script:seriesSLowApplying = $false }
+            if ($level -eq 'perf_low') {
+                if (-not $script:lowPresetApplying) {
+                    $script:lowPresetApplying = $true
+                    try { Set-WizardPerfLow; if (Get-Command Set-SaveState -ErrorAction SilentlyContinue) { Set-SaveState 'Low (Performance): the game''s Series S settings put on every graphics row' } }
+                    finally { $script:lowPresetApplying = $false }
                 }
                 return
             }
@@ -2095,7 +2371,7 @@ $script:y += 6
 Add-Heading 'Frame rate'
 $caps = @(@($(if ($autoCap) { "Auto: $autoCap fps (your $refresh Hz monitor, keeps VRR)" } else { 'Auto (from the primary monitor''s refresh)' }), 'auto'), @('Off', 'off'))
 foreach ($n in 60, 72, 90, 116, 120, 138, 141, 144, 157, 165, 224, 240) { $caps += , @("$n fps", "$n") }
-Add-Choice 'frame_cap' 'Frame cap (shown frames)' $caps 'auto' 'The most frames shown a second, generated ones included. Auto keeps it just under the monitor''s refresh (Refresh - Refresh x Refresh / 3600) so G-Sync/FreeSync stays on and no frame tears. Reflex''s own limiter does it while Reflex is on. The game''s own frame-rate cap (In-game tab, Frame-rate cap; F10) has to allow it too: 60 from the first start.' | Out-Null
+Add-Choice 'frame_cap' 'Frame cap (shown frames)' $caps 'auto' 'The most frames shown a second, generated ones included. Auto keeps it just under the monitor''s refresh (Refresh - Refresh x Refresh / 3600) so G-Sync/FreeSync stays on and no frame tears. Reflex''s own limiter does it while Reflex is on. The game''s own frame-rate cap (In-game tab, Frame-rate cap; F10) has to allow it too. Most presets start with it set to Unlimited.' | Out-Null
 Add-Choice 'view_distance' 'View distance' @(@('0.75x (shorter)', '0.75'), @('1.00x (the game''s)', '1.00'), @('1.10x', '1.10'), @('1.25x', '1.25'), @('1.50x', '1.50'), @('1.75x', '1.75'), @('2.00x', '2.00')) '1.00' 'How far the world keeps its detailed objects: 1.00 is the game''s own. Further costs processor time and video memory. The setup wizard has it as a slider; F10''s Object detail distance changes it while playing.' | Out-Null
 Add-Choice 'max_refresh' 'Maximum refresh rate' @(@('Auto (the monitor''s)', 'auto'), @('60 Hz', '60'), @('75 Hz', '75'), @('90 Hz', '90'), @('100 Hz', '100'), @('120 Hz', '120'), @('144 Hz', '144'), @('165 Hz', '165'), @('180 Hz', '180'), @('200 Hz', '200'), @('240 Hz', '240'), @('280 Hz', '280'), @('360 Hz', '360'), @('480 Hz', '480')) 'auto' 'The most frames a second the screen is given, under the monitor''s own refresh where you want it lower. The frame cap''s auto, frame pacing and frame generation''s target keep under it.' | Out-Null
 Add-Choice 'fg_target' 'Dynamic frame generation (DLSS)' @(@('Off: a fixed multiplier', 'off'), @('Dynamic: up to the frame cap', 'auto'), @('Dynamic: 60 fps', '60'), @('Dynamic: 90 fps', '90'), @('Dynamic: 120 fps', '120'), @('Dynamic: 144 fps', '144'), @('Dynamic: 165 fps', '165'), @('Dynamic: 200 fps', '200'), @('Dynamic: 240 fps', '240'), @('Dynamic: 360 fps', '360'), @('Dynamic: 480 fps', '480')) 'off' 'Dynamic frame generation: the multiplier (2x to 6x) follows the game''s frame rate to reach this many frames a second, up to the multiplier asked. Set Frame generation to 6x to give it all the room.' | Out-Null
@@ -2103,16 +2379,16 @@ Add-Choice 'fg_min_fps' 'Frame generation: game at least' @(@('60 fps', '60'), @
 Add-Choice 'vsync' 'VSync (swap chain)' @(@('Default (off)', 'default'), @('On', 'on'), @('Off', 'off')) 'default' 'Explicit Present VSync (LARP_VSYNC). Default leaves VSync off; try On if VRR flickers or frames tear.' | Out-Null
 Add-Choice 'no_tearing' 'Disable swap-chain tearing' @(@('Default (allow tearing)', 'default'), @('On (no tearing / composed flip)', 'on'), @('Off', 'off')) 'default' 'Disables DXGI swap-chain tearing (LARP_NO_TEARING). Try On if VRR flickers or fullscreen/borderless loses signal.' | Out-Null
 Add-Choice 'background_fps' 'Background FPS limit' @(@('Default', 'default'), @('Off (uncapped)', 'off'), @('10 fps', '10'), @('15 fps', '15'), @('20 fps', '20'), @('30 fps', '30'), @('60 fps', '60')) 'default' 'Caps the frame rate while the game window is unfocused or tabbed out (LARP_UNFOCUSED_FPS) to reduce background CPU and GPU load.' | Out-Null
-$script:deadY = $script:y
-Start-Group
-Add-Choice 'dlss_unlocked' 'DLSS Unlocked (RTX 20 and 30)' @(@('Auto: bin\dlss-unlocked if there', 'auto'), @('Off', 'off')) 'auto' 'DLSS frame generation (up to 6x) and faster DLSS and Ray Reconstruction on RTX 20 and 30 cards, by DLSS Unlocked (ShyVortex) / DLSSG for SM86 (sdli1995). Not included: download it, put its files (version.dll and its dlssg_sm86 folder, or DLSS Unlocked''s whole folder) in bin\dlss-unlocked, or set dlss_unlocked = <its folder> in options.ini. Its own settings are in its .ini. Single-player use only. RTX 40 and 50 cards don''t need it.' | Out-Null
-Add-Choice 'frame_pacing' 'Frame pacing' @(@('Uncapped: the cap alone (default)', 'cap'), @('Smooth, dynamic', 'smooth'), @('Smooth, static (one rate, below)', 'static')) 'cap' '' | Out-Null
-$cPacingFps = Add-Choice 'pacing_fps' 'Static frame rate' @(@('Auto (the cap / the FG multiplier)', 'auto'), @('30', '30'), @('40', '40'), @('48', '48'), @('60', '60'), @('72', '72'), @('80', '80'), @('90', '90'), @('120', '120')) 'auto' ''
+Add-Choice 'frame_pacing' 'Frame pacing' @(@('Uncapped: the cap alone (default)', 'cap'), @('Smooth, dynamic', 'smooth'), @('Smooth, static (one rate, below)', 'static')) 'cap' 'Frame pacing mode (LARP_FRAME_PACING): Smooth paces present intervals dynamically; Static holds a fixed base frame rate below.' | Out-Null
+$cPacingFps = Add-Choice 'pacing_fps' 'Static frame rate' @(@('Auto (the cap / the FG multiplier)', 'auto'), @('30', '30'), @('40', '40'), @('48', '48'), @('60', '60'), @('72', '72'), @('80', '80'), @('90', '90'), @('120', '120')) 'auto' 'Target FPS for Static frame pacing (LARP_FRAME_PACING_FPS); Auto leaves it to the engine.'
 $cPacingFps.DropDownStyle = 'DropDown'
 if ((Get-Choice 'pacing_fps') -notmatch '^(auto|[1-9][0-9]{1,2}(\.[0-9]+)?)$') { Reset-EditableChoice $cPacingFps 'auto' }
 function Update-PacingFps { $cPacingFps.Enabled = (Get-Choice 'frame_pacing') -eq 'static' }
 $choices['frame_pacing'].Add_SelectedIndexChanged({ Update-PacingFps })
 Update-PacingFps
+$script:deadY = $script:y
+Start-Group
+Add-Choice 'dlss_unlocked' 'DLSS Unlocked (RTX 20 and 30)' @(@('Auto: bin\dlss-unlocked if there', 'auto'), @('Off', 'off')) 'auto' 'DLSS frame generation (up to 6x) and faster DLSS and Ray Reconstruction on RTX 20 and 30 cards, by DLSS Unlocked (ShyVortex) / DLSSG for SM86 (sdli1995). Not included: download it, put its files (version.dll and its dlssg_sm86 folder, or DLSS Unlocked''s whole folder) in bin\dlss-unlocked, or set dlss_unlocked = <its folder> in options.ini. Its own settings are in its .ini. Single-player use only. RTX 40 and 50 cards don''t need it.' | Out-Null
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
 Start-Column 570
@@ -2140,9 +2416,9 @@ Add-Choice 'hdr_auto' 'Windows HDR for the game' @(@('On: switched on for the ga
 $hdrNoteY = $script:y
 Start-Group
 Add-Choice 'hdr_paper_white' 'Menu and HUD brightness' @(@('150 nits', '150'), @('100 nits', '100'), @('200 nits', '200'), @('250 nits', '250'), @('300 nits', '300')) '150' 'The brightness of the menus, HUD and larp''s panels over HDR (paper white).' | Out-Null
-Add-Choice 'hdr_tonemap' 'HDR tone mapping' @(@('The game''s look (default)', 'game'), @('RenoDRT (reference)', 'renodrt'), @('RenoDX (clshortfuse''s own RenoDRT)', 'renodx'), @('RenoDX PsychoV-22', 'psychov'), @('ACES filmic', 'aces'), @('DICE neutral', 'dice'), @('Reinhard', 'reinhard'), @('Off (the game''s own picture)', 'off')) 'game' 'Tone mapping and grading before the HUD, built in (native, after RenoDX; no ReShade needed). Only with HDR on. Peak brightness below is its target; exposure, contrast, saturation, black floor, vignette and the rest are in F10 (Picture), live. Off: the title''s HDR as before.' | Out-Null
+Add-Choice 'hdr_tonemap' 'HDR tone mapping' @(@('The game''s look (default)', 'game'), @('RenoDRT (reference)', 'renodrt'), @('RenoDX (clshortfuse''s own RenoDRT)', 'renodx'), @('RenoDX PsychoV-22', 'psychov'), @('ACES filmic', 'aces'), @('DICE neutral', 'dice'), @('Reinhard', 'reinhard'), @('Off (the game''s own picture)', 'off')) 'game' 'Tone mapping and grading before the HUD, built in (native RenoDX-style HDR; no ReShade needed). Only with HDR on. Peak brightness below is its target; exposure, contrast, saturation, black floor, vignette and the rest are in F10 (Picture), live. Off: the game''s HDR as before.' | Out-Null
 Add-Choice 'hdr_max_nits' 'Peak brightness' @(@('The monitor''s own', 'display'), @('400 nits', '400'), @('600 nits', '600'), @('1000 nits', '1000'), @('1500 nits', '1500'), @('4000 nits', '4000')) 'display' 'The peak the game tone-maps to. The monitor''s own is what Windows reports; set it lower if highlights clip.' | Out-Null
-# RenoDX-style grading (native), the title settings F10 shows too: shown with the rest once HDR is on.
+# RenoDX's grading (native), the game's settings F10 shows too: shown with the rest once HDR is on.
 foreach ($k in $hdrRowKeys) { if ($k -notin 'hdr_tonemap', 'hdr_peak_nits') { Add-RowChoice $k } }
 # The calibration with the player's own HDR screenshots (F11 in play), tone mapped live (the wizard's page).
 $hdrCal = New-Object System.Windows.Forms.Button
@@ -2179,7 +2455,7 @@ $mnkNote = Add-Label 'Keyboard and mouse bindings are configured in controls.ini
 $script:y += $mnkNote.Height + 6
 $script:deadY = $script:y
 Start-Group
-Add-Choice 'native_mouse' 'Mouse and keyboard' @(@('Off (gamepad)', 'off'), @('On', 'on')) 'off' '' | Out-Null
+Add-Choice 'kbm_controls' 'Mouse and keyboard' @(@('Off (gamepad)', 'off'), @('On', 'on')) 'off' '' | Out-Null
 Add-Choice 'input_mix' 'Mix inputs' @(@('On', 'on'), @('Off', 'off')) 'off' '' | Out-Null
 # Smooth frame pacing with mouse and keyboard is not recommended (the mouse camera stutters): turning mouse and
 # keyboard on puts the cap there once, and smooth stays choosable with a warning in red beside it. Back to the
@@ -2194,31 +2470,32 @@ function Set-PacingValue([string]$v) {
     for ($i = 0; $i -lt $c.Tag.Count; $i++) { if ($c.Tag[$i][1] -eq $v) { if ($c.SelectedIndex -ne $i) { $c.SelectedIndex = $i }; return } }
 }
 function Update-PacingWarn {
-    $pacingWarn.Text = if ((Get-Choice 'native_mouse') -eq 'on' -and (Get-Choice 'frame_pacing') -eq 'smooth') { 'Smooth frame pacing: not recommended with mouse and keyboard (the camera stutters)' } else { '' }
+    $pacingWarn.Text = if ((Get-Choice 'kbm_controls') -eq 'on' -and (Get-Choice 'frame_pacing') -eq 'smooth') { 'Smooth frame pacing: not recommended with mouse and keyboard (the camera stutters)' } else { '' }
 }
 function Update-PacingLock {
-    if ((Get-Choice 'native_mouse') -eq 'on') {
+    if ((Get-Choice 'kbm_controls') -eq 'on') {
         if (-not $script:loading -and (Get-Choice 'frame_pacing') -eq 'smooth') { $script:pacingForced = $true; Set-PacingValue 'cap' }
     } elseif ($script:pacingForced) {
         $script:pacingForced = $false; Set-PacingValue 'smooth'   # back to the Smooth the player had chosen
     }
     Update-PacingWarn
 }
-$choices['native_mouse'].Add_SelectedIndexChanged({ Update-PacingLock })
+$choices['kbm_controls'].Add_SelectedIndexChanged({ Update-PacingLock })
 $choices['frame_pacing'].Add_SelectedIndexChanged({ Update-PacingWarn })
 Update-PacingWarn
 Add-Choice 'mouse_confine' 'Keep the mouse in the window' @(@('On (default)', 'on'), @('Off', 'off')) 'on' '' | Out-Null
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
 Add-Choice 'prompts' 'Button prompts' @(@('Auto (your keys with mouse and keyboard on, else the pad''s)', 'auto'), @('Xbox', 'xbox'), @('PlayStation', 'playstation'), @('Keyboard keys', 'keys')) 'auto' 'Which buttons the game''s hints show. Keyboard keys are the ones bound on the Controls tab (Interact shows F if F is bound to it). Auto: your keys while mouse and keyboard is on, PlayStation symbols when a DualSense/DS4 is in, else Xbox.' | Out-Null
+Add-Choice 'mixed_input' 'Mixed input (live controller / KB+M)' @(@('On (auto-switch controller / KB+M input, default)', 'on'), @('Off (prefer startup input device)', 'off')) 'on' 'Seamlessly switches active input between controller and keyboard/mouse as you use them without releasing mouse look (LARP_MIXED_INPUT).' | Out-Null
 $script:y += 6
 Add-Heading 'Camera'
-Add-GameChoice 'vehicle_camera' 'Driving camera' @(@('The game''s own', 'default'), @('Auto (re-centres 1.5 s after the mouse)', 'auto'), @('Never re-centre', 'off'), @('The game''s own (on)', 'on')) 'Automatic camera re-centre for mouse players. Shared with F10.' | Out-Null
+Add-GameChoice 'vehicle_camera' 'Driving camera' @(@('The game''s own', 'default'), @('Auto (re-centres 1.5 s after the mouse)', 'auto'), @('Never re-centre', 'off'), @('The game''s own (on)', 'on')) 'Auto-centre, for mouse players. Game build 1.0.2.1. Shared with F10.' | Out-Null
 Start-Column 570
 Add-Heading 'Controller'
 Add-Choice 'ds_triggers' 'PS5 adaptive triggers' @(@('Auto (with a PlayStation pad)', 'auto'), @('Off', 'off')) 'auto' 'DualSense adaptive triggers.' | Out-Null
 Add-Choice 'ds_haptics' 'PS5 haptics' @(@('Auto (with a PlayStation pad)', 'auto'), @('Off', 'off')) 'auto' 'DualSense haptics and rumble.' | Out-Null
-Add-Choice 'ds_haptics_gain' 'PS5 haptics strength' @(@('Softer (+8 dB)', '8'), @('+12 dB', '12'), @('+14 dB', '14'), @('+16 dB', '16'), @('+18 dB', '18'), @('The PS5''s (+20 dB, the default)', '20'), @('+22 dB', '22'), @('Strongest (+24 dB)', '24')) '20' 'Gain on DualSense haptic sounds (LARP_HAPTICS_GAIN_DB).' | Out-Null
+Add-Choice 'ds_haptics_gain' 'PS5 haptics strength' @(@('+8 dB (default)', '8'), @('+12 dB', '12'), @('+14 dB', '14'), @('+16 dB', '16'), @('+18 dB', '18'), @('+20 dB', '20'), @('+22 dB', '22'), @('Strongest (+24 dB)', '24')) '8' 'Gain on DualSense haptic sounds (LARP_HAPTICS_GAIN_DB).' | Out-Null
 Add-Choice 'ds_trigger_rumble' 'PS5 trigger rumble' @(@('Vibration (the default)', 'vibration'), @('Rigid wall', 'wall')) 'vibration' 'Trigger rumble mode (LARP_DS_TRIGGER_RUMBLE).' | Out-Null
 Add-Choice 'ds_lightbar' 'PS5 light bar' @(@('As the game sets it', 'game'), @('Off', 'off'), @('Red', 'red'), @('Amber', 'amber'), @('Magenta', 'magenta'), @('White', 'white')) 'game' 'DualSense light bar colour.' | Out-Null
 Add-Choice 'ds_trigger_strength' 'PS5 trigger strength' @(@('Strong', 'strong'), @('Medium', 'medium'), @('Weak', 'weak'), @('Off', 'off')) 'strong' 'Resistance and vibration on the DualSense adaptive triggers.' | Out-Null
@@ -2242,7 +2519,7 @@ $script:page = New-Page 'Performance'
 Start-Column 0
 Add-Heading 'Shader building (on suits most PCs)'
 Add-Choice 'cull_first' 'Visible shaders first' $onOff 'on' 'The shaders that decide what is visible (trees, objects) are built before any other and always waited for, so nothing flickers in or out.' | Out-Null
-Add-Choice 'compile_threads' 'Shader build threads' @(@('Default (every core of the CPU)', 'default'), @('Three quarters (room for other programs)', 'high'), @('8', '8'), @('4', '4')) 'default' 'Threads that build shaders on first start.' | Out-Null
+Add-Choice 'compile_threads' 'Shader build threads' @(@('Default (three quarters, fewer with 24 GB of RAM or less)', 'default'), @('Three quarters (room for other programs)', 'high'), @('8', '8'), @('4', '4')) 'default' 'Threads that build shaders on first start.' | Out-Null
 $script:deadY = $script:y
 Start-Group
 Add-Choice 'compile_async' 'Build shaders in the background' $onOff 'on' '' | Out-Null
@@ -2250,20 +2527,21 @@ Add-Choice 'threads_auto' 'Thread pools by CPU' $onOff 'on' '' | Out-Null
 Add-Choice 'apu_workers' 'Audio decoding on its own threads' $onOff 'off' '' | Out-Null
 Add-Choice 'dsp_thread' 'Reverb on its own thread' $onOff 'off' '' | Out-Null
 Add-Choice 'xma_pool' 'Pooled audio buffers' $onOff 'off' '' | Out-Null
-Add-Choice 'pipeline_hold' 'First screen waits for' @(@('All', 'all'), @('Drawn', 'drawn')) 'all' '' | Out-Null
+Add-Choice 'pipeline_hold' 'Pipelines kept in memory' @(@('All', 'all'), @('Drawn', 'drawn')) 'all' 'All also keeps pipelines that blocked a draw. With 32 GiB of system RAM or less, or with Memory mode set to Low RAM, only drawn pipelines are kept.' | Out-Null
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
 Add-Choice 'pipeline_wait' 'When a shader is late' @(@('Wait for it (always right)', 'full'), @('Wait at most 8 ms', '8'), @('Wait at most 4 ms', '4')) 'full' 'Full: a draw waits until its shader is built. A number: after that long the draw is skipped this frame; smoother while driving, but a new material can show black or missing until its shader is built (minutes after an update).' | Out-Null
 Add-Choice 'vram_priority' 'Screen surfaces in VRAM' @(@('Default (on above 12 GB)', 'default'), @('On', 'on'), @('Off', 'off')) 'default' 'The picture''s own surfaces (render targets, depth, frame generation) are kept on the card ahead of streamed textures when video memory runs short, so frames do not stall on them. It uses more video memory: best with 16 GB or more; on by default over 12 GB, off for 12 GB or less.' | Out-Null
-Add-Choice 'cpu_cores' 'CPU cores' @(@('Fast cores (default)', 'fast'), @('Free (Windows decides)', 'free'), @('The game''s own', 'title')) 'fast' 'Fast: the game''s threads on the fastest cores (or those with the bigger cache on X3D CPUs). Free: Windows places them; try it on Intel CPUs with E-cores that stutter.' | Out-Null
+Add-Choice 'cpu_cores' 'CPU cores' @(@('Fast cores (default)', 'fast'), @('Free (Windows decides)', 'free'), @('The game''s own', 'title')) 'fast' 'Fast: favors P-cores or the larger L3 cache when they can accommodate the frame workers. Free: Windows places the game threads.' | Out-Null
 Start-Column 570
 $script:deadY = $script:y
 Start-Group
 Add-Choice 'first_draw' 'Shaders made in play' @(@('Default', 'off'), @('All', 'on')) 'off' '' | Out-Null
-Add-Choice 'memory_saver' 'Memory saver' @(@('On', 'on'), @('Off', 'off')) 'on' '' | Out-Null
 Add-Choice 'kept_auto_cap' 'Kept textures on small cards' @(@('On', 'on'), @('Off', 'off')) 'on' '' | Out-Null
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
+Add-Heading 'System memory'
+Add-Choice 'low_memory' 'Memory mode' @(@('Auto', 'off'), @('Low RAM', 'on')) 'off' 'Auto: automatic memory optimization with zero performance impact. Low RAM: saves extra RAM (~0.5-1 GB) for 16 GB PCs by trimming prewarm and streaming caches; may add slight pop-in or load hitches. Applies at the next start; a value for the same variable in env.ini or the shell still wins.' | Out-Null
 Add-Heading 'Video memory'
 Add-Choice 'kept_textures' 'Kept texture levels' @(@('As much as the card allows (default)', 'default'), @('At most 16 GB', '16384'), @('At most 8 GB', '8192'), @('At most 4 GB', '4096'), @('At most 2 GB', '2048')) 'default' 'larp keeps detailed texture levels the game let go, in case it asks again: video memory fills up to just under the card''s budget and stays there. That is a cache, not a leak. Cap it to keep memory for other programs or recording.' | Out-Null
 Add-GameChoice 'vram_limit' 'Video memory limit' @(@('Default (off: Windows'' budget)', 'default'), @('Off', 'off'), @('90% of the card''s memory', '90%'), @('85% of the card''s memory', '85%'), @('80% of the card''s memory', '80%'), @('75% of the card''s memory', '75%'), @('70% of the card''s memory', '70%'), @('65% of the card''s memory', '65%'), @('60% of the card''s memory', '60%'), @('55% of the card''s memory', '55%'), @('50% of the card''s memory', '50%')) 'Holds larp to a share of the card''s own memory (90% at most): the kept textures and the layer''s pools stay under it, leaving room for other programs or recording. Shared with F10, where a change applies at once. The game''s own streaming is not cut by it (see its budget below).' | Out-Null
@@ -2362,6 +2640,13 @@ function Update-TechStatus {
     }
     $techStatus.Text = "Upscaler: $up`nFrame generator: $fg$xe$dyn"
 }
+function Update-DeveloperModeNotice {
+    if (-not $developerModeLink) { return }
+    $xessMultiplier = if ($choices.Contains('xess_fg')) { Get-Choice 'xess_fg' }
+    $notice = Get-DeveloperModeNotice (Test-FrameGenerationEnabled (Get-GameValue 'frame_generation') $xessMultiplier)
+    $developerModeLink.Text = $notice
+    $developerModeLink.Visible = [bool]$notice
+}
 # A maker's choice for a shared row: its own values, or "not this maker's" (which, if the row held one
 # of this maker's values, puts the game's own back).
 function Add-MakerPick([string]$key, [string]$label, [object[]]$own, [string]$none, [string]$hint) {
@@ -2397,7 +2682,7 @@ Add-Heading 'DLSS upscaling'
 Add-MakerPick 'upscaler' 'Upscaler' @(@('DLSS', 'dlss'), @('DLSS Ray Reconstruction', 'dlss-rr')) 'Not DLSS (another maker''s, or the game''s own)' 'DLSS upscales the picture; Ray Reconstruction also replaces the game''s ray-tracing denoisers (sharper reflections and lighting, costs more). Render size: Upscaler mode on the Game tab; Ray Reconstruction''s below.'
 Add-RowChoice 'rr_preset'
 Add-Choice 'dlss_preset' 'DLSS model preset' @(@('Default (M)', 'default'), @('K (transformer, best quality)', 'k'), @('J (less ghosting, more flicker)', 'j'), @('L (sharper, costlier)', 'l'), @('M (fast transformer)', 'm')) 'default' 'Which DLSS Super Resolution model runs (NVIDIA''s presets). K is NVIDIA''s quality default, M its Performance default, L its Ultra Performance one.' | Out-Null
-Add-RowChoice 'rr_mode' 'Choose Default to follow the upscaler mode.'
+Add-RowChoice 'rr_mode' 'Default uses Balanced with DLSS Ray Reconstruction.'
 Add-Heading 'DLSS frame generation and Reflex'
 Add-MakerPick 'frame_generator' 'Frame generator' @(@('Default (DLSS / Streamline on NVIDIA, else FSR)', 'default'), @('DLSS / Streamline (NVIDIA)', 'dlss'), @('Skodar (NVIDIA, restart required)', 'skodar')) 'Not DLSS (another maker''s)' 'DLSS uses the backend selected below. Skodar uses its own Streamline swap chain, camera, and HUD-less frame when available. Install Streamline in Setup and restart after selecting Skodar.'
 Add-Choice 'streamline' 'NVIDIA Streamline FG' @(@('On: through Streamline (default)', 'on'), @('Off: through NGX', 'off')) 'on' 'Runs NVIDIA DLSS Frame Generation via bin\streamline (recommended for Epoch-3).' | Out-Null
@@ -2411,8 +2696,8 @@ Update-StreamlineRow
 Add-RowChoice 'reflex'
 Add-Heading 'Experimental'
 Start-Group
-Add-Choice 'frame_warp' 'Reflex 2 Frame Warp (experimental)' $onOff 'off' 'VERY EXPERIMENTAL. It can cause stutter, visual glitches or crashes, especially with frame generation. Leave it off unless you are testing it. Updates the camera before each native present. Skodar is not supported, so the launcher switches Skodar to DLSS while Frame Warp is on. For 3x or 4x DLSS Multi Frame Generation, choose DLSS as the frame generator. Restart to apply.' | Out-Null
-Add-Choice 'mfg_unlocker' 'MFG Unlocker (RTX 20, 30, 40)' $onOff 'off' 'Enables larp''s built-in unlock on RTX 40 with a compatible DLSS-G model. RTX 20 and 30 require a separately installed MFG Unlocker DLL in bin\mfg. Uses DLSS Frame Generation through Streamline and takes effect at the next start.' | Out-Null
+Add-Choice 'frame_warp' 'Reflex 2 Frame Warp' $onOff 'off' 'Updates the camera before each native present. For 3x or 4x DLSS Multi Frame Generation, choose DLSS as the frame generator and enable Frame Warp. Restart to apply.' | Out-Null
+Add-Choice 'mfg_unlocker' 'MFG Unlocker (RTX 20, 30, 40)' @(@('Auto: built-in on RTX 40, else an installed DLL', 'auto'), @('On', 'on'), @('Off', 'off')) 'auto' 'Auto turns the built-in unlock on for RTX 40 and looks for an installed MFG proxy, including bin\winmm.dll, on RTX 20 and 30. For an external unlocker, install Streamline, select DLSS as the generator, choose 3x or 4x on the Game tab and restart. RTX 40 can also use the built-in unlock with a compatible DLSS-G model.' | Out-Null
 # Not on an RTX 50 card (11 Dec): its multi frame generation is its own; launch.ps1 and larp.exe refuse it there too.
 if ($gpu -match 'RTX\s*50[0-9]{2}') {
     # (Set-ChoiceValue comes later in the script.)
@@ -2420,13 +2705,6 @@ if ($gpu -match 'RTX\s*50[0-9]{2}') {
     for ($i = 0; $i -lt $c.Tag.Count; $i++) { if ($c.Tag[$i][1] -eq 'off') { $c.SelectedIndex = $i } }
     $c.Enabled = $false
 }
-# Chosen here as in the wizard: its frame generation is DLSS's through Streamline, not Skodar's.
-$choices['mfg_unlocker'].Add_SelectedIndexChanged({
-    if ((Get-Choice 'mfg_unlocker') -eq 'on') {
-        if ($choices.Contains('streamline')) { Set-ChoiceValue 'streamline' 'on' }
-        if ($gameChoices.Contains('frame_generator')) { Set-GameChoice 'frame_generator' 'dlss' }
-    }
-})
 Add-Label 'The NVIDIA shader heap and the GPU preference are on the Setup tab.' $script:y 10 525 $true 20 | Out-Null
 Start-Column 570
 $script:y = $top
@@ -2453,10 +2731,11 @@ if ($gameChoices.Contains('upscaler')) { $gameChoices['upscaler'].Add_SelectedIn
 Update-Dlss5Group
 Set-GroupVisible (Stop-Group) $false
 
-Add-Choice 'nvapi_cvv' 'CPU-visible memory (RTX 20)' @(@('Off (default)', 'off'), @('On', 'on')) 'off' 'For cards without D3D12''s GPU upload heaps (RTX 20, or Windows 10 / before 11 24H2) with Resizable BAR on: larp writes some buffers straight into the card''s memory through NVIDIA''s driver (NVAPI). Nothing changes where the card already has those heaps.' | Out-Null
+Add-Choice 'nvapi_cvv' 'CPU-visible memory (RTX 20)' @(@('Off (default)', 'off'), @('On', 'on')) 'off' 'For cards without D3D12''s GPU upload heaps (RTX 20, or Windows 10 / before 11 24H2) with Resizable BAR on: larp writes some buffers straight into the card''s memory through NVIDIA''s driver (NVAPI). Nothing changes where the card already has those heaps. From bandaid.' | Out-Null
 
 # The NVIDIA driver's own settings for larp.exe, written into its profile (the shader heap's, "Larp (shader
-# heap)") by larp.exe nv-profile --set, one administrator prompt. Default leaves the driver's own value.
+# heap)") by larp.exe nv-profile --set, one administrator prompt (after RHI's driver settings, RankFTW/RHI,
+# GPL-3.0). Default leaves the driver's own value.
 Start-Group
 Add-Heading 'NVIDIA driver profile for larp.exe'
 Add-Choice 'nv_power' 'Power management' @(@('Default (the driver''s)', 'default'), @('Prefer maximum performance', '0x1'), @('Optimal power', '0x5'), @('Adaptive', '0x0')) 'default' 'The card''s clocks while the game runs. Maximum performance stops clocks dropping in light scenes (steadier frame times, more power).' | Out-Null
@@ -2503,7 +2782,7 @@ $top = New-MakerPage 'amd' 'AMD'
 Add-Heading 'FSR upscaling'
 Add-MakerPick 'upscaler' 'Upscaler' @(, @('FSR (FSR 4 where the card has it, else 3.1)', 'fsr')) 'Not FSR (another maker''s, or the game''s own)' 'AMD''s upscaler; runs on any card. Render size and sharpening: Game tab.'
 Add-Heading 'FSR frame generation and Anti-Lag'
-Add-MakerPick 'frame_generator' 'Frame generator' @(@('FSR frame generation', 'fsr'), @('MVFG (the layer''s own, 2x-4x)', 'mvfg')) 'Not FSR or MVFG (another maker''s)' 'FSR: AMD''s generator, one picture between two frames (2x), on any card. MVFG: larp''s own generator from the title''s motion vectors and depth, any card, 2x to 4x (the multiplier is on the Game tab); no vendor runtime needed. Both work with either upscaler.'
+Add-MakerPick 'frame_generator' 'Frame generator' @(@('FSR frame generation', 'fsr'), @('MVFG (the layer''s own, 2x-4x)', 'mvfg')) 'Not FSR or MVFG (another maker''s)' 'FSR: AMD''s generator, one picture between two frames (2x), on any card. MVFG: larp''s own generator from the game''s motion vectors and depth (after bandaid), any card, 2x to 4x (the multiplier is on the Game tab); no vendor runtime needed. Both work with either upscaler.'
 Add-Choice 'fg_proxy' 'FSR frame generation pacing' @(@('AMD swap chain (no ghosting)', 'on'), @('larp (more frames, some ghosting)', 'off')) 'on' 'How FSR frame generation''s frames are paced: through AMD''s own swap chain (smooth, no ghosting) or by larp (a few frames more, some ghosting at low frame rates). Only while FSR generates the frames.' | Out-Null
 Add-Choice 'fsr_fg_version' 'FSR frame generation version' @(@('Auto (newest)', 'default'), @('3.1', '3.1'), @('4.0', '4.0')) 'default' 'Which FSR frame generation runs. Auto takes the newest the card offers. An RX 9000 whose picture goes black with frame generation on: try 3.1.' | Out-Null
 Add-RowChoice 'antilag2'
@@ -2513,7 +2792,7 @@ Add-Heading 'Radeon fixes ("Default" already turns on what the card needs)'
 Add-Choice 'heap_first_lane' 'RX 6000 world crash' @(@('Default (on for RX 6000)', 'default'), @('On', 'on'), @('Off', 'off')) 'default' 'RX 6000 (RDNA 2) crashing with "device removed" soon after entering the world: reads texture indices once a wave. Side effect: green water and lights; on RX 7000/9000 only the side effect. Rebuilds all shaders.' | Out-Null
 Add-Choice 'heap_nonuniform' 'RX 6000 cutscene crash' @(@('Default (on for RX 6000)', 'default'), @('On', 'on'), @('Off', 'off'), @('Default + indirect light shader', 'default,3e7c51f5a390d0f0')) 'default' 'RX 6000 crashing at the first cutscene or on damage effects. If it still crashes after some minutes, add the indirect light shader. Rebuilds all shaders.' | Out-Null
 Add-Choice 'no_live_quads' 'World-entry crash' @(@('Default (3 known shaders)', 'default'), @('Off', 'off'), @('All such shaders (hours)', 'all')) 'default' 'AMD crash 0x887A0006 on entering the world: the pixel shaders named in crash reports are translated in a safer form. All: every such shader, but the AMD driver then builds for hours at the first start.' | Out-Null
-Add-Choice 'amd_leave_out' 'RX 9000 shader crash workaround' @(@('Default (RX 9000)', 'default'), @('Off (draw everything)', 'off'), @('On (also RX 7000)', 'on'), @('Default + second shader', 'default,4cc64e0e379e2541')) 'default' 'Workaround for RX 9000 driver crashes on specific effect shaders: skips known crashing effect shaders.' | Out-Null
+Add-Choice 'amd_leave_out' 'RX 9000 mission crashes' @(@('Default (RX 9000)', 'default'), @('Off (draw everything)', 'off'), @('On (also RX 7000)', 'on'), @('Default + second shader', 'default,4cc64e0e379e2541')) 'default' 'RX 9000 crashing in the gun shop, the boat mission and mission cutscenes: leaves out the one effect shader that crashes the driver (a small effect goes missing).' | Out-Null
 Add-Choice 'wave_lanes' 'Shader wave width' @(@('Auto (the card''s widest)', 'default'), @('32 (as NVIDIA)', '32'), @('64', '64')) 'default' 'AMD cards run waves of 32 and 64. An RX 9000 whose picture stays black: try 32. Rebuilds all shaders (20 to 30 minutes).' | Out-Null
 Add-Choice 'defer_discards' 'Deferred discards (test)' @(@('Off', 'off'), @('On (an hour of building)', 'on')) 'off' 'Another fix for the world-entry crash (upstream pull request 61), only to test; the AMD driver builds for over an hour.' | Out-Null
 
@@ -2595,9 +2874,9 @@ Add-Choice 'guards' 'Stability guards' @(@('On', 'on'), @('Off', 'off')) 'on' ''
 Set-GroupVisible (Stop-Group) $false
 $script:y = $script:deadY
 Add-Choice 'gpu_debug' 'GPU crash data' @(@('Off', 'off'), @('On', 'on')) 'off' 'Records how far the card came, so a "device removed" crash names the shader in logs\play.log. Costs speed: on only to send a crash log (Zip logs).' | Out-Null
-Add-Choice 'shader_loop_limit' 'Shader loop limit' @(@('Default (1,048,576)', 'default'), @('4096 (low limit)', '4096'), @('16384', '16384'), @('65536', '65536')) 'default' 'How many times a translated shader loop may run before it is cut off. A loop on data the card has not got yet can run billions of times and hang the card (AMD: a device removal; Intel Arc: a freeze of minutes). Lower stops such hangs sooner but may cut a real long loop short (a visual glitch). A change translates every shader again once.' | Out-Null
-Add-Choice 'tiled_shadows' 'Tiled shadow form (A/B)' @(@('Default (NVIDIA: standard ten; others: stripped)', 'default'), @('Stripped forms (every card)', 'stripped'), @('Lane pairs: seven', 'pairs'), @('Lane pairs: standard ten', 'standard'), @('Lane pairs: both sets', 'all')) 'default' 'Which form tiled shadow compute shaders are translated in. Try Stripped forms or Lane pairs if you see blocky 16 x 16 shadow tiles or stair-stepped shadow edges on NVIDIA. Each choice re-translates only these shadow programs (seconds).' | Out-Null
-Add-Choice 'shadow_forms' 'Shadow tracer forms (A/B)' @(@('Default', 'default'), @('Alternative (if installed)', 'alt')) 'default' 'Selects the default replacement shadow/lighting shader set or an optional alternate set in bin\shader-replace-alt. The first start with a change compiles those programs again.' | Out-Null
+Add-Choice 'shader_loop_limit' 'Shader loop limit' @(@('Default (1,048,576)', 'default'), @('4096 (geanpn''s AMD builds)', '4096'), @('16384', '16384'), @('65536', '65536')) 'default' 'How many times a translated shader loop may run before it is cut off. A loop on data the card has not got yet can run billions of times and hang the card (AMD: a device removal; Intel Arc: a freeze of minutes). Lower stops such hangs sooner but may cut a real long loop short (a visual glitch). geanpn''s AMD builds use 4096. A change translates every shader again once.' | Out-Null
+Add-Choice 'tiled_shadows' 'Tiled shadow form (A/B)' @(@('Default', 'default'), @('Stripped forms (every card)', 'stripped'), @('Lane pairs', 'pairs'), @('All lane-pair forms', 'all')) 'default' 'Selects the translation form used for tiled shadow compute programs. Try Stripped if you see dark blocks on foliage or surfaces.' | Out-Null
+Add-Choice 'shadow_forms' 'Shadow tracer forms (A/B)' @(@('Default', 'default'), @('Alternate set', 'alt')) 'default' 'Selects between the default and optional alternate replacement shadow shader set.' | Out-Null
 Add-Choice 'fg_hudless' 'HUD mask for frame generation' @(@('Auto (on, except FSR frame generation)', 'auto'), @('On', 'on'), @('Off', 'off')) 'auto' 'Generated frames are made from the picture without the HUD, so the HUD (the weapon''s reticle, the minimap and the map) does not smear or blur. Auto: on, except under FSR frame generation, where one crash at a cutscene was reported with it (RX 9000).' | Out-Null
 $leaveOut = Add-Choice 'leave_out' 'Shaders left out' @(, @('None', 'none')) 'none' 'Shader hashes from a crash log to skip, to test a crash: type them in the box, 16 hex digits each, separated by commas (94e556bd891ddd88,ace111b7a57cb990); None or empty for none. Written in options.ini as leave_out.'
 # Typed into, not only chosen from (Get-Choice reads the text when it is no item's).
@@ -2605,7 +2884,7 @@ $leaveOut.DropDownStyle = 'DropDown'
 # A value it can't take (a translated launcher before 11 Dec saved "None" in its language): back to None.
 if ((Get-Choice 'leave_out') -notmatch '^(none|[0-9a-f]{16}(,[0-9a-f]{16})*)$') { Reset-EditableChoice $leaveOut 'none' }
 Add-Choice 'byte_views' 'Byte views' @(@('Default', 'default'), @('Off', 'off')) 'default' 'Off only to test: buffers read as bytes through typed views.' | Out-Null
-Add-Choice 'shader_replace' 'Shader replacements' $onOff 'on' 'Hand-fixed shaders shipped in bin\shader-replace (water, faces, effects). Off only to test.' | Out-Null
+Add-Choice 'shader_replace' 'Shader overrides' $onOff 'off' 'Optional external DXIL overrides in bin\shader-replace (off by default in v0.6.0; all shaders are translated natively). Set on only if intentionally loading custom overrides.' | Out-Null
 $script:deadY = $script:y
 Start-Group
 Add-Choice 'mesh_counts' 'Mesh counts' @(@('Default', 'default'), @('Exact', 'exact')) 'default' '' | Out-Null
@@ -2772,7 +3051,7 @@ try { $null = Get-EnvLines; $envNote.Text = '' } catch { $envNote.Text = $_.Exce
 # options (the Input tab's rows: one setting, every place showing it follows it).
 $dsLabels = [ordered]@{
     ds_haptics = @('Haptics', 'The PS5 build''s haptic sounds and the game''s rumble on the pad''s actuators (USB or Bluetooth).')
-    ds_haptics_gain = @('Haptics strength', 'How strongly the haptics are felt (gain in dB; +20 the PS5''s own and the default).')
+    ds_haptics_gain = @('Haptics strength', 'How strongly the haptics are felt (gain in dB; +8 dB is the default).')
     ds_triggers = @('Adaptive triggers', 'The PS5 build''s trigger effects: resistance, the throttle notch, weapon triggers.')
     ds_trigger_strength = @('Trigger strength', 'How strongly the trigger effects are felt; Off releases them.')
     ds_trigger_rumble = @('Trigger rumble', 'The game''s trigger rumble as a vibration, or as a rigid wall.')
@@ -3214,7 +3493,7 @@ function Save-Keys {
     $scheme = Get-Scheme
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add("# Scheme = $scheme")
-    $lines.Add("# Native mouse and keyboard for the $(if ($scheme -eq 'classic') { 'Classic' } else { 'Default' }) control scheme. Written by the launcher's Controls tab.")
+    $lines.Add("# Native mouse and keyboard for the title's $(if ($scheme -eq 'classic') { 'Classic' } else { 'Default' }) control scheme. Written by the launcher's Controls tab.")
     $lines.Add('# control = key, key, ...  (# starts a comment). Read at the start of the game.')
     $aim = $tAim.Text.Trim()
     if ($aim -and $aim -notmatch '^[0-9]*\.?[0-9]+$') { throw "Aim speed: not a number: $aim" }
@@ -3256,7 +3535,7 @@ function Save-Keys {
         $lines.Add('# Kept as written: lines the rows above don''t show (hot-wiring, weapon slots, by hand).')
         foreach ($x in $script:bindExtra) { $lines.Add($x) }
     }
-    Set-Content -Path $bindFile -Value $lines -Encoding ascii
+    Set-Content -LiteralPath $bindFile -Value $lines -Encoding ascii
     if (Test-UserControlPreset $script:ctlActive) { Set-Content -LiteralPath (Join-Path $controlsDir "$($script:ctlActive).ini") -Value $lines -Encoding ascii }
 }
 
@@ -3423,7 +3702,7 @@ $pad.Add_Paint({
         $g.DrawString("car: $($act[1])", $f2, $grey, (New-Object System.Drawing.RectangleF($tx, ($ty + 15), 134, 15)))
         if ($keys) { $g.DrawString($keys, $f2, $blue, (New-Object System.Drawing.RectangleF($tx, ($ty + 29), 134, 15))) }
     }
-    $g.DrawString("$(if ((Get-Scheme) -eq 'classic') { 'Classic' } else { 'Default' }) layout. Black: on foot, grey: in a vehicle, blue: your keys.", $f2, $grey, 120, 458)
+    $g.DrawString("Control $(if ((Get-Scheme) -eq 'classic') { 'Classic' } else { 'Default' }) layout. Black: on foot, grey: in a vehicle, blue: your keys.", $f2, $grey, 120, 458)
     $body.Dispose(); $dark.Dispose(); $line.Dispose(); $f1.Dispose(); $f2.Dispose(); $blue.Dispose(); $grey.Dispose(); $white.Dispose()
 })
 
@@ -3453,7 +3732,7 @@ $keysDs = New-DualSenseRows $keysPage 10 ($dsTop + 56) 2
 $keysPage.Add_Enter({ Update-DualSenseRows })
 foreach ($k in $dsLabels.Keys) { $choices[$k].Add_SelectedIndexChanged({ if (-not $script:dsSyncing) { Update-DualSenseRows -NoCheck } }) }
 
-# (Mods tab omitted on this build)
+# (Optional plugins tab omitted on this build)
 function Update-ModsPage { }
 
 # ================= tab order and the makers' warnings =================
@@ -3465,6 +3744,9 @@ foreach ($n in $order) { foreach ($pg in $pages) { if ($pg.Text -eq $n) { [void]
 foreach ($pg in $pages) { if ($pg.Text -notin $order -and $pg.Text -notin $hiddenTabs) { [void]$tabs.TabPages.Add($pg) } }
 # (Another maker's page says so at its top, in the warning colour; no message box, which a pad cannot close.)
 Sync-MakerPicks
+if ($gameChoices.Contains('frame_generation')) { $gameChoices['frame_generation'].Add_SelectedIndexChanged({ Update-DeveloperModeNotice }) }
+if ($choices.Contains('xess_fg')) { $choices['xess_fg'].Add_SelectedIndexChanged({ Update-DeveloperModeNotice }) }
+$form.Add_Activated({ Update-DeveloperModeNotice })
 
 # ================= saving: every change, as it is made =================
 # No Save button: a change is written a moment after it is made (several at once, as a preset loads, are
@@ -3477,7 +3759,8 @@ function Set-SaveState([string]$text, [bool]$bad = $false) {
 function Write-LauncherState {
     $lines = @((Get-Choice '_console'), ('zoom=' + $script:zoom.ToString('0.0#', [Globalization.CultureInfo]::InvariantCulture)))
     if ($script:mode) { $lines += "mode=$($script:mode)" }
-    Set-Content -Path $state -Value $lines -Encoding ascii
+    if ($script:artAsked) { $lines += 'artwork=asked' }
+    Set-Content -LiteralPath $state -Value $lines -Encoding ascii
 }
 function Get-LauncherOptionValues {
     $values = [ordered]@{}
@@ -3541,8 +3824,7 @@ function Test-SupersedingGameEdit($ChangedGameKeys) {
 }
 function Get-GameSettingsToWrite([string]$GameIniPath, $ChangedGame, [bool]$SupersedingEdit) {
     $out = [ordered]@{}
-    # Keep non-superseding wizard display writes (e.g. borderless=on) from triggering
-    # Write-GameSettings's legacy frame_rate=60 template seed before first-run auto-pick runs.
+    # Keep wizard display writes from seeding a frame cap before launch.ps1 checks for a fresh install.
     if (-not $SupersedingEdit -and -not (Test-Path -LiteralPath $GameIniPath) -and -not $ChangedGame.Contains('frame_rate')) {
         $out['frame_rate'] = 'default'
     }
@@ -3648,7 +3930,7 @@ function Start-Game([string]$which) {
             $l = Join-Path $logs $f
             if (-not $why -and (Test-Path -LiteralPath $l)) { $why = (@(Get-Content -LiteralPath $l -Tail 6 -ErrorAction SilentlyContinue) -join "`r`n").Trim() }
         }
-        [void][System.Windows.Forms.MessageBox]::Show("The game did not start.`r`n`r`n$why`r`n`r`n(logs\launch.log has the whole of it.)", 'larp-more-better')
+        [void][System.Windows.Forms.MessageBox]::Show("The game did not start.`r`n`r`n$why`r`n`r`n(logs\launch.log has the whole of it.)", 'larp')
     }
 }
 
@@ -3682,7 +3964,9 @@ New-FooterButton 'Zip logs' 90 $footLeft {
     $files += @(Get-ChildItem (Join-Path $Root 'data') -Recurse -Include settings.ini, crashes.log -ErrorAction SilentlyContinue)
     foreach ($f in $files) {
         $text = [IO.File]::ReadAllText($f.FullName)
-        $text = $text.Replace("\Users\$env:USERNAME", '\Users\<user>').Replace("/Users/$env:USERNAME", '/Users/<user>')
+        $profilePath = "\Users\$env:USERNAME"
+        $redactedPath = '\Users\<user>'
+        $text = $text.Replace($profilePath, $redactedPath).Replace($profilePath.Replace('\', '/'), $redactedPath.Replace('\', '/'))
         [IO.File]::WriteAllText((Join-Path $tmp $f.Name), $text)
     }
     $made = Join-Path $Root ('larp-logs-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')
@@ -3860,19 +4144,28 @@ function Set-ChoiceValue([string]$key, [string]$v) {
     for ($i = 0; $i -lt $c.Tag.Count; $i++) { if ($c.Tag[$i].Count -gt 2 -and $c.Tag[$i][2] -eq 'custom') { $c.Tag[$i] = @("Custom: $v", $v, 'custom'); $c.Items[$i] = "Custom: $v"; $c.SelectedIndex = $i; return } }
     $c.Tag.Add(@("Custom: $v", $v, 'custom')); [void]$c.Items.Add("Custom: $v"); $c.SelectedIndex = $c.Items.Count - 1
 }
-function Use-LauncherPreset([string]$file, [switch]$NoKeys) {
+function Use-LauncherPreset([string]$file, [switch]$NoKeys, [switch]$ResetAll) {
     $script:wzAutoConsole = $false
     $script:userSupersededPreset = $true
     $script:loadingPreset = $true
-    try { Use-LauncherPresetLines $file -NoKeys:$NoKeys } finally { $script:loadingPreset = $false }
+    try { Use-LauncherPresetLines $file -NoKeys:$NoKeys -ResetAll:$ResetAll } finally { $script:loadingPreset = $false }
 }
-function Use-LauncherPresetLines([string]$file, [switch]$NoKeys) {
+function Use-LauncherPresetLines([string]$file, [switch]$NoKeys, [switch]$ResetAll) {
     $keys = $null; $bindPreset = $null; $bindRows = $false
+    $presetLauncherRes = $null; $presetGameRes = $null
+    $savedLauncherRes = if ($choices.Contains('resolution')) { Get-Choice 'resolution' }
+    $savedGameRes = if ($gameChoices.Contains('resolution')) { Get-GameChoice 'resolution' }
     foreach ($line in [IO.File]::ReadAllLines($file)) {
         $t = ($line -replace '^\s*;.*$', '').Trim()
         if ($t -cnotmatch '^([A-Za-z0-9_.*]+( [A-Za-z0-9_]+)?)\s*=\s*(.*?)\s*$') { continue }
         $k = $Matches[1]; $v = $Matches[3]
-        if ($k -eq 'launcher.*') { foreach ($ck in @($choices.Keys)) { if ($choiceDefaults.ContainsKey($ck)) { Set-ChoiceValue $ck $choiceDefaults[$ck] } }; continue }
+        if ($k -eq 'launcher.*') {
+            foreach ($ck in @($choices.Keys)) {
+                if ($ck -eq 'low_memory' -and -not $ResetAll) { continue }
+                if ($choiceDefaults.ContainsKey($ck)) { Set-ChoiceValue $ck $choiceDefaults[$ck] }
+            }
+            continue
+        }
         if ($k -eq 'game.*') {
             foreach ($gk in @($gameChoices.Keys)) { if ($gk -notin $presetRows -and @($gameChoices[$gk].Tag | Where-Object { $_[1] -eq 'default' }).Count) { Set-GameChoice $gk 'default' } }
             continue
@@ -3890,8 +4183,26 @@ function Use-LauncherPresetLines([string]$file, [switch]$NoKeys) {
             $keys[$k.Substring(9)] = $v
             continue
         }
-        if ($k -like 'launcher.*') { $ck = $k.Substring(9); if ($choices.Contains($ck)) { Set-ChoiceValue $ck $v }; continue }
+        if ($k -like 'launcher.*') {
+            $ck = $k.Substring(9)
+            if ($ck -eq 'resolution') { $presetLauncherRes = $v }
+            if ($choices.Contains($ck)) { Set-ChoiceValue $ck $v }
+            continue
+        }
+        if ($k -eq 'resolution') { $presetGameRes = $v }
         if ($gameChoices.Contains($k) -and $k -notin $presetRows) { Set-GameChoice $k $v }
+    }
+    # When a preset sets the same concrete resolution on both launcher and game (e.g. High End PC 3840x2160),
+    # keep launcher.resolution at 'default' so settings.ini owns it and F10 resolution changes remain effective (#45).
+    if ($presetGameRes -and $presetLauncherRes -and $presetLauncherRes -ne 'monitor' -and $presetLauncherRes -ieq $presetGameRes -and $choices.Contains('resolution')) {
+        Set-ChoiceValue 'resolution' 'default'
+    } elseif ($presetLauncherRes -eq 'monitor' -and $presetGameRes -eq 'default') {
+        # Monitor-native presets fill an unset resolution and leave explicit sizes in control.
+        if ($savedGameRes -match '^\d+x\d+$') { Set-GameChoice 'resolution' $savedGameRes }
+        if ($savedLauncherRes -match '^\d+x\d+$') { Set-ChoiceValue 'resolution' $savedLauncherRes }
+        elseif ($savedGameRes -match '^\d+x\d+$' -and $savedLauncherRes -ne 'monitor' -and $choices.Contains('resolution')) {
+            Set-ChoiceValue 'resolution' 'default'
+        }
     }
     if ($null -ne $keys) {
         # The keys a launcher preset brings are the launcher default it names, or keys of their own (not
@@ -3912,7 +4223,7 @@ function Save-LauncherPreset([string]$name, [string]$Path = '', [switch]$NoGame,
     if (-not $Path) { New-Item -ItemType Directory -Force $userPresetDir | Out-Null; $Path = Join-Path $userPresetDir "$name.ini" }
     $out = [System.Collections.Generic.List[string]]::new()
     $parts = @($(if (-not $NoGame) { 'the game''s settings' }), $(if (-not $NoLauncher) { 'the launcher''s options' }), $(if (-not $NoKeys) { 'the keys' })) | Where-Object { $_ }
-    $out.Add("; larp-more-better preset '$name', $(Get-Date -Format 'yyyy-MM-dd HH:mm'): $($parts -join ', ').")
+    $out.Add("; larp preset '$name', $(Get-Date -Format 'yyyy-MM-dd HH:mm'): $($parts -join ', ').")
     if (-not $NoLauncher) {
         $out.Add('launcher.* = default')
         foreach ($k in $choices.Keys) { $out.Add("launcher.$k = $(Get-Choice $k)") }
@@ -3955,20 +4266,24 @@ function Update-LauncherPresetList {
     $lp.SelectedIndex = 0
 }
 Update-LauncherPresetList
+if (Get-Command Update-VisualList -ErrorAction SilentlyContinue) { Update-VisualList }
 $lp.Add_SelectedIndexChanged({
     if ($lp.SelectedIndex -le 0) { return }
     $name = [string]$lp.SelectedItem
     try { Use-LauncherPreset (Get-PresetFile $name) }
-    catch { Set-SaveState "Preset ${name}: $($_.Exception.Message)" $true; return }
+    catch { Set-SaveState "Preset ${name}: $($_.Exception.Message)" $true; $lp.SelectedIndex = 0; return }
+    $lp.SelectedIndex = 0
     Request-Save
     Set-SaveState "'$name' loaded on every tab; saving..."
 })
 # The footer calls this only after the user confirms Reset all.
 function Invoke-ResetAll {
     $file = Join-Path $launcherPresetDir 'Default.ini'
-    try { Use-LauncherPreset $file } catch { Set-SaveState "Reset: $($_.Exception.Message)" $true; return }
-    if ($gameChoices.Contains('frame_rate')) { Set-GameChoice 'frame_rate' '60' }
+    try { Use-LauncherPreset $file -ResetAll } catch { Set-SaveState "Reset: $($_.Exception.Message)" $true; return }
+    if ($gameChoices.Contains('frame_rate')) { Set-GameChoice 'frame_rate' 'unlimited' }
     if ($gameChoices.Contains('desired_fps')) { Set-GameChoice 'desired_fps' '30' }
+    $lp.SelectedIndex = 0
+    if ($vp) { $vp.SelectedIndex = 0 }
     Request-Save
     Set-SaveState 'Every setting reset to its default; saving...'
 }
@@ -3983,7 +4298,7 @@ New-FooterButton 'Save preset' 110 $footLeft {
     $day = Get-Date -Format 'dd-MM-yyyy'
     $name = $day
     for ($n = 2; Test-Path -LiteralPath (Join-Path $userPresetDir "$name.ini"); $n++) { $name = "$day ($n)" }
-    try { Save-LauncherPreset $name; Update-LauncherPresetList; Set-SaveState "Preset saved as $name (presets\$name.ini)" }
+    try { Save-LauncherPreset $name; Update-LauncherPresetList; if (Get-Command Update-VisualList -ErrorAction SilentlyContinue) { Update-VisualList }; Set-SaveState "Preset saved as $name (presets\$name.ini)" }
     catch { Set-SaveState "Preset: $($_.Exception.Message)" $true }
 } | Out-Null
 
@@ -4070,7 +4385,7 @@ function Show-PresetManager {
         if (-not $n) { return }
         if ((Test-Path -LiteralPath (Join-Path $userPresetDir "$n.ini")) -and [System.Windows.Forms.MessageBox]::Show("Replace the preset '$n' with your settings?", 'Presets', 'YesNo') -ne 'Yes') { return }
         try { Save-LauncherPreset $n } catch { [void][System.Windows.Forms.MessageBox]::Show("Not saved: $($_.Exception.Message)", 'Presets'); return }
-        & $fill $n; Update-LauncherPresetList
+        & $fill $n; Update-LauncherPresetList; if (Get-Command Update-VisualList -ErrorAction SilentlyContinue) { Update-VisualList }
         $info.Text = "Saved as '$n'."
     } | Out-Null
     & $btn 'Rename...' {
@@ -4080,7 +4395,7 @@ function Show-PresetManager {
         if (-not $to -or $to -eq $n) { return }
         if (Test-Path -LiteralPath (Join-Path $userPresetDir "$to.ini")) { $info.Text = "There is a preset called '$to' already."; return }
         try { Rename-Item -LiteralPath (Join-Path $userPresetDir "$n.ini") -NewName "$to.ini" } catch { $info.Text = "Not renamed: $($_.Exception.Message)"; return }
-        & $fill $to; Update-LauncherPresetList
+        & $fill $to; Update-LauncherPresetList; if (Get-Command Update-VisualList -ErrorAction SilentlyContinue) { Update-VisualList }
         $info.Text = "Renamed to '$to'."
     } | Out-Null
     & $btn 'Delete' {
@@ -4088,18 +4403,18 @@ function Show-PresetManager {
         if ($n -in $builtInLauncherPresets) { $info.Text = "'$n' comes with the launcher: it can't be deleted."; return }
         if ([System.Windows.Forms.MessageBox]::Show("Delete the preset '$n'? This can't be undone (export it first to keep a copy).", 'Presets', 'YesNo', 'Warning') -ne 'Yes') { return }
         try { Remove-Item -LiteralPath (Join-Path $userPresetDir "$n.ini") } catch { $info.Text = "Not deleted: $($_.Exception.Message)"; return }
-        & $fill $null; Update-LauncherPresetList
+        & $fill $null; Update-LauncherPresetList; if (Get-Command Update-VisualList -ErrorAction SilentlyContinue) { Update-VisualList }
         $info.Text = "'$n' deleted."
     } | Out-Null
     $script:pmY += 10
     & $btn 'Import from a file...' {
         $d = New-Object System.Windows.Forms.OpenFileDialog
-        $d.Filter = 'larp-more-better preset (*.ini)|*.ini|All files (*.*)|*.*'; $d.Title = 'Import a preset'
+        $d.Filter = 'larp preset (*.ini)|*.ini|All files (*.*)|*.*'; $d.Title = 'Import a preset'
         if ($d.ShowDialog($f) -ne 'OK') { return }
         try {
             if ((Get-Item -LiteralPath $d.FileName).Length -gt 1MB) { throw 'the file is too big for a preset' }
             $m = Measure-PresetFile $d.FileName
-            if (($m.launcher + $m.game + $m.keys) -eq 0) { throw 'no settings in it (not a larp-more-better preset?)' }
+            if (($m.launcher + $m.game + $m.keys) -eq 0) { throw 'no settings in it (not a larp preset?)' }
             $suggest = [IO.Path]::GetFileNameWithoutExtension($d.FileName)
             if (-not (Test-PresetName $suggest) -or $suggest -in $builtInLauncherPresets) { $suggest = 'Imported' }
             $n = Read-PresetName 'Import preset' $suggest
@@ -4132,8 +4447,8 @@ function Show-PresetManager {
         if ($q.ShowDialog($f) -ne 'OK') { return }
         if ($rNow.Checked -and -not ($cGame.Checked -or $cLaunch.Checked -or $cKeys.Checked)) { $info.Text = 'Nothing to export: tick at least one part.'; return }
         $d = New-Object System.Windows.Forms.SaveFileDialog
-        $d.Filter = 'larp-more-better preset (*.ini)|*.ini'; $d.Title = 'Export a preset'
-        $d.FileName = $(if ($rSel.Checked) { "$n.ini" } else { "larp-more-better preset $(Get-Date -Format 'dd-MM-yyyy').ini" })
+        $d.Filter = 'larp preset (*.ini)|*.ini'; $d.Title = 'Export a preset'
+        $d.FileName = $(if ($rSel.Checked) { "$n.ini" } else { "larp preset $(Get-Date -Format 'dd-MM-yyyy').ini" })
         if ($d.ShowDialog($f) -ne 'OK') { return }
         try {
             if ($rSel.Checked) { Copy-Item -LiteralPath (Get-PresetFile $n) -Destination $d.FileName -Force }
@@ -4171,10 +4486,10 @@ $makerStep = @{
 }
 function Get-GuideSteps {
     $s = [System.Collections.Generic.List[object]]::new()
-    $s.Add(@('Setup', 'Select your Xbox Series (GDK) executable (or its folder) and press Use this folder. NVIDIA: Set shader heap once. (larp.exe is put on the high-performance GPU by itself.) Under Start: Series X for cards with 12 GB or more, Series S for 8 GB; skip the intro if you like. To start from a preset, choose one in Preset (bottom bar). Every change is saved as you make it.'))
+    $s.Add(@('Setup', 'Choose the game''s folder (the one with MicrosoftGame.config) and press Use this folder. NVIDIA: Set shader heap once. (larp.exe is put on the high-performance GPU by itself.) Under Start: Series X for cards with 12 GB or more, Series S for 8 GB; skip the intro if you like. To start from a preset, choose one in Preset (bottom bar). Every change is saved as you make it.'))
     # A question, answered with its own buttons in the guide's bar (the third element marks it).
     $s.Add(@('Input', 'How will you play? Controller: the game''s own pad controls (a PlayStation pad gets its adaptive triggers, haptics and light bar). Mouse and keyboard: larp''s native mouse and keyboard, keys on the Controls tab. Either can be changed here later.', 'input'))
-    $s.Add(@('Game', 'Sharpening, vibrance, the aim vignette and lens flare are to taste. The upscaling rows (render size, sharpening, frame generation) apply whichever card''s upscaler runs. (The weather fix is always on.)'))
+    $s.Add(@('Game', 'Sharpening, vibrance, the aim vignette and lens flare are to taste. The upscaling rows (render size, sharpening, frame generation) apply whichever card''s upscaler runs. (The weather fix is always on.) Optional: place .dll / .asi plugins in the mods\ folder.'))
     $s.Add(@('Display', 'Monitor and output resolution (ultrawide sizes need the Series X). Borderless for quick alt-tab. Frame cap: Auto keeps G-Sync/FreeSync on. HDR10 only with Windows'' HDR on; then the tone mapper (RenoDRT) and peak brightness.'))
     $makers = if ($mine) { @($mine) } else { @('nvidia', 'amd', 'intel') }
     foreach ($m in $makers) { $s.Add($makerStep[$m]) }
@@ -4213,7 +4528,7 @@ $gBack = New-FooterButton 'Back' 90 $guideButtons { Move-Guide -1 }
 $gKbm.Visible = $false; $gPad.Visible = $false
 # The answer: mouse and keyboard on or off (Input tab), and the Controls step kept only for mouse and keyboard.
 function Set-GuideInput([string]$mouse) {
-    Set-ChoiceValue 'native_mouse' $mouse
+    Set-ChoiceValue 'kbm_controls' $mouse
     $keep = [System.Collections.Generic.List[object]]::new()
     foreach ($st in $script:guideSteps) { if ($mouse -eq 'on' -or $st[0] -ne 'Controls') { $keep.Add($st) } }
     $script:guideSteps = $keep
@@ -4442,6 +4757,8 @@ $padTimer.Add_Tick({ try { Invoke-PadTick } catch { } })
 # too, set through them, so it is saved as it is made and a tab shows it.
 $script:mode = ''
 if ($stateLines) { foreach ($l in $stateLines) { if ($l -match '^\s*mode\s*=\s*(wizard|full)\s*$') { $script:mode = $Matches[1] } } }
+# artwork=asked: user backdrop preference.
+$script:artAsked = [bool]($stateLines | Where-Object { $_ -match '^\s*artwork\s*=\s*asked\s*$' })
 $script:wzHistory = [System.Collections.Generic.List[string]]::new()
 $script:wzAt = ''
 
@@ -4514,12 +4831,12 @@ $wzSteps = @{}
 $debugOptions = @(
     @{ Var = 'LARP_SOFTWARE_RT'; Gpu = 'all'; Name = 'Ray tracing in software (as on GTX cards)'; Values = @(@('On', '1'))
        About = 'Cards without DXR 1.1 (GTX 10 and 16) always trace the game''s rays in software, in its own shaders: slow, but its ray-traced effects run. On: the same on any card, to compare the two (its shaders are built and kept apart from the hardware ones).' },
-    @{ Var = 'LARP_REA_SCHED'; Gpu = 'all'; Name = 'Performance test: parallel render phase scheduling (CPU-bound PCs)'; Values = @(@('On', '1'))
-       About = 'Orders render phases by duration, splitting the lighting phase 4 ways and the scene/water/SSR phase 2 ways across recording threads. A/B for CPU time; a freeze or missing lighting means disable it. Each part has its own switch (LARP_LIGHTING_SPLIT, LARP_P11_SPLIT, LARP_SUBRENDER_LPT).' },
-    @{ Var = 'LARP_ALIAS_SHARE'; Gpu = 'all'; Name = 'Memory test: share the render targets'' memory (8 GB cards)'; Values = @(@('On', '1'), @('By the card (auto)', 'auto'))
-       About = 'The game''s render targets share video memory where the game has them share it, saving up to a gigabyte on 8 GB cards. Off by default: with it, water reflections can show coloured blocks and speckles on an 8 GB card. Turn on only if you run out of video memory.' }
+    @{ Var = 'LARP_REA_SCHED'; Gpu = 'all'; Name = 'Performance test: Dynamic render-phase scheduling (CPU-bound PCs)'; Values = @(@('On', '1'))
+       About = 'The render phases ordered by how long they take, the lighting phase split 4 ways and the scene/water/SSR phase 2 ways across the recording threads (measured -3.4 ms a frame measured on a CPU-bound Ryzen 7 5700X3D). A/B for CPU time; a freeze or missing lighting mean it is wrong. Each part has its own switch (LARP_LIGHTING_SPLIT, LARP_P11_SPLIT, LARP_SUBRENDER_LPT).' },
+    @{ Var = 'LARP_ALIAS_SHARE'; Gpu = 'all'; Name = 'Memory test: share the render targets'' memory (8 GB cards)'; Values = @(@('On', '1'), @('By the card (before 12 Dec)', 'auto'))
+       About = 'The game''s render targets share video memory where the game has them share it, saving up to a gigabyte on 8 GB cards. Off by default since 12 Dec: with it, water reflections showed coloured blocks and speckles on an 8 GB card. Turn on only if you run out of video memory, and say whether the speckles come back.' }
     @{ Var = 'LARP_DLSS_REACTIVE'; Gpu = 'nvidia'; Name = 'DLSS test: give DLSS the game''s reactive mask'; Values = @(@('On', '1'))
-       About = 'DLSS is told where the title marks water, light shafts and other surfaces whose history misleads it (FSR is always told). A/B for speckles or smearing over water or transparent surfaces.' }
+       About = 'DLSS is told where the game marks water, light shafts and other surfaces whose history misleads it (FSR is always told). From Delusion 2.0.0-experimental.2. A/B for speckles or smearing in light through blinds and over water; say whether it helps.' }
     @{ Var = 'LARP_BARRIER_NARROW'; Gpu = 'all'; Name = 'Performance test: lighter GPU waits between compute jobs'; Values = @(@('On', '1'))
        About = 'A barrier of the game''s that only compute work came before waits for compute work alone, instead of draining the whole card. A/B for performance; flicker or broken shadows mean it is wrong. Turns "Translate lists on larp''s threads" off for that start.' },
     # (The hair's wave64 fold test is gone: the over-lit hair was the ray-traced sun shadows above Low, now held there.)
@@ -4536,35 +4853,35 @@ $debugOptions = @(
     @{ Var = 'LARP_COMPILE_ASYNC'; Gpu = 'all'; Name = 'Stutter vs pop-in: skip objects while their shader builds'; Values = @(@('Off (wait)', '0'))
        About = 'Default: a draw whose pipeline is still being built is skipped (no hitch). Off: every draw waits (hitches, but nothing missing for a frame).' },
     @{ Var = 'LARP_TEXTURE_AT_CACHE'; Gpu = 'all'; Name = 'Performance test: faster texture lookups (CPU)'; Values = @(@('On', '1'))
-       About = 'Each recording thread caches its placed texture lookups to reduce lock contention. A/B for CPU time.' },
+       About = 'Each recording thread keeps its placed texture lookups (less locking). A/B for CPU time.' },
     @{ Var = 'LARP_COPY_MEMO'; Gpu = 'all'; Name = 'Performance test: faster buffer copies (CPU)'; Values = @(@('On', '1'))
-       About = 'Each recording thread memoizes command-list buffer copy lookups. A/B for CPU time.' },
-    @{ Var = 'LARP_COMPUTE_CHAIN'; Gpu = 'all'; Name = 'Compute barriers: lighter waits inside compute chains'; Values = @(@('On', '1'))
-       About = 'Barriers inside a run of compute dispatches wait for compute work only. A/B for performance; disable if flicker or lighting artifacts appear.' },
-    @{ Var = 'LARP_COMPUTE_CHAIN_TEX'; Gpu = 'all'; Name = 'Compute barriers: chain through texture barriers'; Values = @(@('On', '1'))
-       About = 'With the option above: texture barriers usable by compute keep the compute chain active.' },
-    @{ Var = 'LARP_BARRIER_COALESCE'; Gpu = 'all'; Name = 'Compute barriers: merge back-to-back GPU barriers'; Values = @(@('On', '1'))
-       About = 'Consecutive GPU barrier calls with no intervening commands are merged into a single call. A/B for CPU and GPU time.' },
-    @{ Var = 'LARP_SYNC_AFTER_COMPUTE'; Gpu = 'all'; Name = 'Compute barriers: narrower waits before compute jobs'; Values = @(@('On', '1'))
-       About = 'Barriers immediately before a compute dispatch wait for compute shading only; graphics waits once before the next draw.' },
-    @{ Var = 'LARP_MIDLAYER_BUDGET'; Gpu = 'all'; Name = 'Texture residency: prioritize nearby textures'; Values = @(@('Budget v2 (distance + age)', 'atlas'), @('By place', 'place'), @('Hybrid', 'hybrid'))
-       About = 'Default: kept textures evict oldest first. When enabled, textures used near the active camera stay resident while distant ones evict first. Useful on VRAM-constrained GPUs.' },
-    @{ Var = 'LARP_TEX_LINKS'; Gpu = 'all'; Name = 'Texture residency: track co-loaded textures'; Values = @(@('On', '1'))
-       About = 'Records textures loaded together beside the shader cache to assist the residency budget above.' },
-    @{ Var = 'LARP_ROOT_SIG_DEDUP'; Gpu = 'all'; Name = 'Root signatures: deduplicate identical layouts (experimental)'; Values = @(@('On', '1'))
-       About = 'Pipelines with identical binding layouts share one root signature to reduce per-draw switches. A/B for CPU time.' },
-    @{ Var = 'LARP_UPLOAD_POOL'; Gpu = 'all'; Name = 'Upload buffers: reuse command-list staging buffers (experimental)'; Values = @(@('On', '1'))
-       About = 'Staging upload buffers for command-list copies are pooled and reused across copies. A/B for stutter.' },
-    @{ Var = 'LARP_DRIVER_CACHE_QUIET'; Gpu = 'all'; Name = 'Driver cache: trim shader cache only during quiet windows'; Values = @(@('On', '1'))
-       About = 'Trims the NVIDIA driver shader cache working set only at menus or after world streaming settles, reducing hitches during scene loads.' },
+       About = 'Each recording thread remembers a list''s buffer copy lookups. A/B for CPU time.' },
+    @{ Var = 'LARP_COMPUTE_CHAIN'; Gpu = 'all'; Name = 'Atlas Loom: lighter waits inside compute chains'; Values = @(@('On', '1'))
+       About = 'A barrier of the game''s inside a run of compute dispatches waits for compute work only (the Atlas package''s Loom C27). A/B for performance; flicker or broken lighting mean it is wrong.' },
+    @{ Var = 'LARP_COMPUTE_CHAIN_TEX'; Gpu = 'all'; Name = 'Atlas Loom: compute chains through texture barriers'; Values = @(@('On', '1'))
+       About = 'With the one above: texture barriers that compute can use keep the chain going (Loom C32/C33).' },
+    @{ Var = 'LARP_BARRIER_COALESCE'; Gpu = 'all'; Name = 'Atlas Loom: merge back-to-back GPU barriers'; Values = @(@('On', '1'))
+       About = 'The game''s barrier calls with nothing between them go to the card as one (Loom C34). A/B for CPU and GPU time.' },
+    @{ Var = 'LARP_SYNC_AFTER_COMPUTE'; Gpu = 'all'; Name = 'Atlas Loom: narrower waits before compute jobs'; Values = @(@('On', '1'))
+       About = 'Barriers right before a compute dispatch wait for compute shading only; the graphics side waits once before the next draw (Loom C41/C42).' },
+    @{ Var = 'LARP_MIDLAYER_BUDGET'; Gpu = 'all'; Name = 'Atlas Mid-Layer: keep textures near the player'; Values = @(@('Budget v2 (atlas)', 'atlas'), @('By place', 'place'), @('Hybrid', 'hybrid'))
+       About = 'Default: kept textures leave oldest first. With it, textures used near where you are (read from the game four times a second) are kept, far ones go first (the Atlas package''s Mid-Layer). For texture pop-in or blurry textures on cards that run short of video memory.' },
+    @{ Var = 'LARP_TEX_LINKS'; Gpu = 'all'; Name = 'Atlas Mid-Layer: learn which textures load together'; Values = @(@('On', '1'))
+       About = 'Notes textures handed out together and where, kept beside the shader cache, for the budget above.' },
+    @{ Var = 'LARP_ROOT_SIG_DEDUP'; Gpu = 'all'; Name = 'Atlas Loom: share identical root signatures (new, untested)'; Values = @(@('On', '1'))
+       About = 'Pipelines with the same binding layout share one root signature, so fewer switches per draw (Loom C59A). A/B for CPU time.' },
+    @{ Var = 'LARP_UPLOAD_POOL'; Gpu = 'all'; Name = 'Atlas Loom: reuse upload buffers (new, untested)'; Values = @(@('On', '1'))
+       About = 'Upload buffers of list copies are kept and reused instead of made for each copy (Loom C54/C60). A/B for stutter.' },
+    @{ Var = 'LARP_DRIVER_CACHE_QUIET'; Gpu = 'all'; Name = 'Atlas: trim the driver''s shader cache only at quiet times'; Values = @(@('On', '1'))
+       About = 'The NVIDIA driver''s shader cache leaves the working set only at the menu after the warm-up or two minutes into the world, never while the world loads (the Atlas package''s C07). For hitches entering the world.' },
     @{ Var = 'LARP_SKIP_EMPTY_LISTS'; Gpu = 'all'; Name = 'Performance test: skip empty GPU work lists'; Values = @(@('Off', '0'))
-       About = 'Default: empty command lists are omitted from GPU submission. Off: submit every command list.' },
-    @{ Var = 'LARP_JOBPOOL_SCALE'; Gpu = 'all'; Name = 'Crash test: larger worker job pool'; Values = @(@('The title''s own', '1'), @('8x', '8'))
-       About = 'Default: four times the parallel-for batch contexts. Title default: console size; 8x: expanded pool.' },
-    @{ Var = 'LARP_VEH_FREELIST_GUARD'; Gpu = 'all'; Name = 'Freeze test: buffer pool freelist guard'; Values = @(@('Off', '0'))
-       About = 'Default: validates the buffer pool free list before traversal to prevent cyclic hangs. Off: unmodified traversal.' },
-    @{ Var = 'LARP_TILED_SHADOWS'; Gpu = 'nvidia'; Name = 'Shadows: blocky tiles fix variant'; Values = @(@('Stripped forms', 'stripped'), @('Lane pairs: seven', 'pairs'), @('Lane pairs: both sets', 'all'))
-       About = 'Selects how tiled shadow shaders are translated on NVIDIA GPUs. Try Stripped forms if dark blocks appear on foliage or geometry. Re-translates shadow shaders on next launch. (Also under All options > Diagnostics.)' },
+       About = 'Default: command lists with nothing in them are not sent to the card (fewer submissions). Off: every list is sent, as before EXP9.' },
+    @{ Var = 'LARP_JOBPOOL_SCALE'; Gpu = 'all'; Name = 'Crash test: larger game job pool'; Values = @(@('The game''s own', '1'), @('8x', '8'))
+       About = 'Default: four times the game''s parallel-for batch contexts (a crash at title+0x8F67E7 when they ran out). The game''s own: as the console; 8x: more still.' },
+    @{ Var = 'LARP_VEH_FREELIST_GUARD'; Gpu = 'all'; Name = 'Freeze test: vehicle pool guard'; Values = @(@('Off', '0'))
+       About = 'Default: the vehicle buffer pool''s free list is walked first by the layer, and a loop in it is refused instead of freezing the game. Off: the game''s own walks.' },
+    @{ Var = 'LARP_TILED_SHADOWS'; Gpu = 'nvidia'; Name = 'Shadows: blocky tiles fix variant'; Values = @(@('Stripped forms (before EXP12)', 'stripped'), @('Default lane pairs', 'pairs'), @('Lane pairs', 'pairs'), @('Lane pairs: both sets', 'all'))
+       About = 'Default on NVIDIA (Windows) over 8 GB: lane pairs; on 8 GB or less the stripped forms (RC8.1). Dark blocks on foliage, fences or clothes: try the stripped forms. Shaders are translated again once at the next start. (Also on All options > Diagnostics.)' },
     @{ Var = 'LARP_HAIR_SHADOWS'; Gpu = 'nvidia'; Name = 'Hair and hat shadows: fix variant'; Values = @(@('Lane pairs (as the console runs it)', 'pairs'), @('Stripped, cautious guard kept', 'guarded'))
        About = 'Default: the stripped form. Square blocks in the shadows on hair and hats (8 x 8-pixel tiles of CS_GenerateShadowMasks_HairOnly): try Lane pairs. Shaders are translated again once at the next start.' },
     @{ Var = 'LARP_WEATHER'; Gpu = 'all'; Name = 'Seasonal weather fix'; Values = @(@('On', 'on'), @('Off', 'off'))
@@ -4573,8 +4890,10 @@ $debugOptions = @(
        About = 'Default: the mouse is read on a thread of its own. Off: on the game window''s thread, as before EXP3.' },
     @{ Var = 'LARP_RT_LOCAL_SHADOWS_ABOVE_RETAIL'; Gpu = 'all'; Name = 'Ray-traced lamp shadows above the game''s own'; Values = @(@('Allowed', '1'))
        About = 'Default: held at the game''s own value (above it, blocky tiles around lights at night). Allowed: as set.' },
-    @{ Var = 'LARP_SOFT_SHADOWS_ABOVE_LOW'; Gpu = 'all'; Name = 'Soft shadows above Low (blocky tiles)'; Values = @(@('Allowed', '1'))
-       About = 'Default: held at Low (above it the soft-shadow pass leaves blocky square tiles on floors, walls and people). Allowed: a value picked in F10 runs as set.' },
+    @{ Var = 'LARP_SOFT_SHADOWS_LOW'; Gpu = 'all'; Name = 'Hold soft shadows at Low (compatibility)'; Values = @(@('Hold at Low', '1'))
+       About = 'Default: soft shadows follow your preset/F10 choice. Hold at Low: opt-in clamp if blocky soft-shadow tiles appear.' },
+    @{ Var = 'LARP_SUN_SHADOWS_MEDIUM'; Gpu = 'all'; Name = 'Hold sun shadows at Medium (compatibility)'; Values = @(@('Hold at Medium', '1'))
+       About = 'Default: sun shadow quality follows your preset/F10 choice. Hold at Medium: opt-in clamp if night local shadows drop out.' },
     @{ Var = 'LARP_RT_SUN_ABOVE_LOW'; Gpu = 'all'; Name = 'Ray-traced sun shadows above Low (hair may glow)'; Values = @(@('Allowed', '1'))
        About = 'Default: held at Low (above it hair is left out of the sun''s shadows and glows in sunlight). Allowed: as set.' },
     @{ Var = 'LARP_TREES_ABOVE_RETAIL'; Gpu = 'all'; Name = 'Tree detail above the game''s own (trees may vanish)'; Values = @(@('Allowed', '1'))
@@ -4583,8 +4902,6 @@ $debugOptions = @(
        About = 'Default: light through thin surfaces held at the game''s own value (High): at Ultra faces filled with green and magenta noise. Allowed: as set, to test it.' },
     @{ Var = 'LARP_VRAM_TRIM'; Gpu = 'all'; Name = 'Free video memory when it runs short'; Values = @(@('On', '1'))
        About = 'Default: a fixed kept-texture cache. On: textures trimmed to the card''s budget, as before EXP3.' },
-    @{ Var = 'LARP_STREAMLINE'; Gpu = 'nvidia'; Name = 'NVIDIA Streamline'; Values = @(@('On', '1'))
-       About = 'DLSS frame generation through NVIDIA Streamline''s swap chain instead of Skodar, larp''s own replacement for Streamline (the default).' },
     @{ Var = 'LARP_LIST_CUT'; Gpu = 'intel'; Name = 'Intel Arc crash test: split GPU work lists'; Values = @(@('Off', '0'))
        About = 'Default: long command lists are cut into short host lists. Off: not.' },
     @{ Var = 'LARP_ALLOCATOR_PER_LIST'; Gpu = 'intel'; Name = 'Intel Arc crash test: separate memory per work list'; Values = @(@('Off (shared)', '0'))
@@ -4775,13 +5092,13 @@ $wzNext = New-WizardButton $wizard 'Next' 170 590 160 { Move-WizardNext }
 $wzAll = New-WizardButton $wizard 'All options (every setting)' 880 590 260 { Hide-Wizard }
 # Each question's settings back to their defaults ('game:' a row of the game's settings, else options.ini).
 $wzResetKeys = @{
-    input = @('native_mouse'); console = @('_console'); display = @('monitor', 'resolution', 'game:borderless')
+    input = @('kbm_controls'); console = @('_console'); display = @('monitor', 'resolution', 'game:borderless')
     pacing = @('frame_pacing'); threads = @('compile_threads'); shaders = @('precompile', 'pipeline_hold')
     hdr = @('hdr'); hdrtone = @('hdr_tonemap', 'hdr_max_nits', 'hdr_paper_white', 'game:hdr_game_nits', 'game:hdr_exposure', 'game:hdr_contrast',
         'game:hdr_saturation', 'game:hdr_shadows', 'game:hdr_highlights', 'game:hdr_black_floor', 'game:hdr_dither', 'game:hdr_highlight_saturation', 'game:hdr_blowout',
         'game:hdr_hue_correction', 'game:hdr_grade_strength')
     graphics = @('game:upscaler', 'game:frame_generator', 'game:frame_generation', 'xess_fg')
-    quality = @('game:quality_preset', 'game:rt_preset', 'view_distance', 'rt_experimental')
+    quality = @('game:quality_preset', 'game:rt_preset', 'view_distance', 'rt_experimental'); mods = @()
     atlas = @('env:LARP_MIDLAYER_BUDGET', 'env:LARP_TEX_LINKS', 'env:LARP_DRIVER_CACHE_QUIET', 'env:LARP_COMPUTE_CHAIN', 'env:LARP_COMPUTE_CHAIN_TEX',
         'env:LARP_BARRIER_COALESCE', 'env:LARP_SYNC_AFTER_COMPUTE', 'env:LARP_ROOT_SIG_DEDUP', 'env:LARP_UPLOAD_POOL')
 }
@@ -4836,12 +5153,12 @@ $wzPresets = New-WizardButton $wizard 'Presets (load, save, share)' 610 590 260 
 
 # --- the steps ---
 # The order the questions come in (after "mode", and before "done"; "home" is the Play screen).
-$wzOrder = @('folder', 'saves', 'input', 'controls', 'dualsense', 'console', 'display', 'threads', 'shaders', 'hdr', 'hdrtone', 'graphics', 'quality', 'done')
+$wzOrder = @('folder', 'saves', 'input', 'controls', 'dualsense', 'console', 'display', 'pacing', 'threads', 'shaders', 'hdr', 'hdrtone', 'graphics', 'quality', 'done')
 $wzText = @{
-    mode = @('Welcome to larp-more-better', 'How would you like to set it up? The wizard asks a few questions, one at a time, and from then on opens on a simple Play screen. All options is the full launcher, with every setting on its tabs and a short tour of them. You can switch between the two at any time.')
-    folder = @('Where is your executable?', 'Select your user-supplied Xbox Series (GDK) executable (*.exe) or its folder.')
-    saves = @('Saves from other builds', 'Played on another larp build? Its saves can come here. The saves here are kept first (save-backups), and your title settings stay as they are. Or press Next to start afresh.')
-    input = @('How will you play?', 'Controller: the game''s own pad controls; a PlayStation pad also gets its adaptive triggers, haptics and light bar. Mouse and keyboard: larp''s native mouse and keyboard (keys can be customised in controls.ini). Either way both work: pick up the other at any time, or use them together (a pad to drive, the mouse to aim). Button prompt icons are chosen at startup (change them anytime under Input > Button prompts).')
+    mode = @('Welcome to larp', 'How would you like to set it up? The wizard asks a few questions, one at a time, and from then on opens on a simple Play screen. All options is the full launcher, with every setting on its tabs and a short tour of them. You can switch between the two at any time.')
+    folder = @('Where is the game?', 'Choose the unpacked GDK title folder containing MicrosoftGame.config.')
+    saves = @('Saves from other builds', 'Played on another larp installation? Its saves can come here. The saves here are kept first (save-backups), and your game settings stay as they are. Or press Next to start afresh.')
+    input = @('How will you play?', 'Controller: the game''s own pad controls; a PlayStation pad also gets its adaptive triggers, haptics and light bar. Mouse and keyboard: larp''s native mouse and keyboard (keys can be customised in controls.ini). Either way both work: pick up the other at any time, or use them together (a pad to drive, the mouse to aim). Mixed input switches seamlessly between controller and keyboard/mouse live (configure anytime under Input > Mixed input).')
     controls = @('Your controls', '')
     dualsense = @('Your DualSense', 'The PlayStation controller''s own features: haptics, adaptive triggers, trigger rumble and the light bar (connect by USB cable for full audio haptics).')
     console = @('Which Xbox should the game think it runs on?', 'Series X has the full detail and textures and wants a graphics card with 12 GB of video memory or more. Series S is lighter, for cards with 8 GB.')
@@ -4852,13 +5169,14 @@ $wzText = @{
     threads = @('How many threads should build the shaders?', "The first start and every update build the game's shaders on your processor (the precompile window, then at the game's menu). More threads build them sooner; fewer leave the PC free for other programs while it builds. This processor has $([Environment]::ProcessorCount) threads; the default leaves 2 free. Change it later: Performance tab > Shader build threads.")
     shaders = @('When should the shaders be built?', 'All before you play: after an update, the precompile window builds every shader earlier sessions made, then the game starts with nothing left to build: the fewest stutters, the longest wait. Only those drawn before: no precompile window; the game waits only for the shaders your earlier sessions drew with and builds the rest in the background while you play: in sooner, with some stutter the first time a new one is needed. (The first start builds them all either way.) Change it later: Setup tab > Precompile before start, Performance tab > First screen waits for.')
     hdr = @('HDR', 'HDR10 makes highlights brighter and colours richer on an HDR monitor. larp turns Windows'' HDR on for this monitor while the game runs and off again after (Display tab: Windows HDR for the game); left off there, turn it on yourself (Settings > System > Display > Use HDR) or the game stays in SDR. Tone mapping, menu brightness and peak brightness are on the Display tab.')
-    hdrtone = @('HDR tone mapping and grading', 'Native RenoDX-style tone mapping: how bright highlights may go, how bright the scene and the HUD are, and the grading. RenoDRT is the reference. Peak brightness is best left at the monitor''s own, after Windows HDR Calibration. Every row is also on the Display tab and in F10, and changes there at once while playing.')
-    quality = @('Graphics quality', 'Low (Series S profile): Series S graphics settings for maximum frame rate. Medium and High raise every option running below them and keep those already higher (ray tracing: all Low on Medium; at least Medium, with BVH quality High, on High). Ultra: every option at Ultra. Each option can be changed on its own later (In-game tab, or F10 while you play).')
-    atlas = @('Experimental: memory and GPU-barrier tuning', 'Optional texture-budget and GPU-barrier tuning switches. Each part is off unless ticked and takes effect at the next start. Untick any option that causes visual artifacts or instability.')
-    dlss5 = @('DLSS 5 (optional)', 'NVIDIA''s DLSS 5 neural rendering (DLSS-NR) re-lights and re-shades each frame after DLSS. It is optional and experimental. Use Add a model below to load a local model file if you have one.')
+    hdrtone = @('HDR tone mapping and grading', 'RenoDX''s tone mapping, native: how bright highlights may go, how bright the scene and the HUD are, and the grading. RenoDRT is the reference. Peak brightness is best left at the monitor''s own, after Windows HDR Calibration. Every row is also on the Display tab and in F10, and changes there at once while playing.')
+    quality = @('Graphics quality', 'Low (Performance): the game''s own Series S settings, for the most frames. Medium and High raise every option running below them and keep those already higher (ray tracing: all Low on Medium; at least Medium, with BVH quality High, on High). Ultra: every option at Ultra. Each option can be changed on its own later (In-game tab, or F10 while you play).')
+    atlas = @('Experimental: Texture & Wait Tuning', 'Optional texture-budget and GPU-wait tuning switches. Each part is off unless ticked and takes effect at the next start.')
+    mods = @('Mods', '')
+    dlss5 = @('DLSS 5 (optional)', 'NVIDIA''s DLSS 5 neural rendering (DLSS-NR) re-lights and re-shades each frame after DLSS. It is optional and still buggy under larp. Use DLSS 5 puts in the model for your card: on an RTX 50 the standard build, which comes with larp; on RTX 20, 30 and 40 the FP16 build, which larp can''t include, from the GraphicsMods pack (GraphicsMods.7z, downloaded once from GitHub, or one you have): only its checked files are used.')
     dlss5tone = @('DLSS 5 calibration', 'How the DLSS 5 model''s picture is mixed into the game''s: drag a slider or type a number; the arrow puts the default back. These are taken at the next start (F10 shows them in the game).')
     done = @('All set', 'Press Play. The first start builds the game''s shaders once, which takes a few minutes; after that it starts straight away. Next time the launcher opens here; Setup wizard asks the questions again, and All options shows every setting.')
-    home = @('larp-more-better', '')
+    home = @('larp', '')
 }
 
 # Any page of the wizard, from a list beside "Question n of m" (12 Dec, the user's): each question by its title.
@@ -4898,17 +5216,14 @@ $wzFolderState.Location = New-Object System.Drawing.Point(2, 0)
 $wzFolderState.Size = New-Object System.Drawing.Size(1000, 48)
 $wzFolderState.ForeColor = $Theme.Text
 $p.Controls.Add($wzFolderState)
-$wzBrowse = New-WizardButton $p 'Select Xbox Series (GDK) executable...' 0 56 360 {
-    $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Title = 'Select your Xbox Series (GDK) executable'
-    $d.Filter = 'Xbox Series (GDK) executable (*.exe)|*.exe|All files (*.*)|*.*'
+$wzBrowse = New-WizardButton $p 'Choose the game''s folder...' 0 56 360 {
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = 'The GDK title folder: the one with MicrosoftGame.config'
     $have = Get-GameDir
     if (-not ($have -and (Test-Path -LiteralPath $have))) { $have = Find-GameDir }
-    if ($have -and (Test-Path -LiteralPath $have)) {
-        $d.InitialDirectory = if (Test-Path -LiteralPath $have -PathType Leaf) { Split-Path -Parent $have } else { $have }
-    }
+    if ($have -and (Test-Path -LiteralPath $have)) { $d.SelectedPath = $have }
     if ($d.ShowDialog($form) -ne 'OK') { return }
-    try { [void](Set-GameDir $d.FileName 6>$null) } catch { }
+    try { [void](Set-GameDir $d.SelectedPath 6>$null) } catch { }
     $gameBox.Text = [string](Get-GameDir)
     Update-Status
     Update-WizardStep
@@ -4935,13 +5250,14 @@ $wzSavesPick = New-WizardButton $p 'Choose from every save found, or a folder or
 $script:wzFound = $null
 
 $p = New-WizardStep 'input'
-$wzPad = New-WizardButton $p 'Controller' 0 0 520 { Set-ChoiceValue 'native_mouse' 'off'; Show-WizardStep (Get-WizardNext) } $true
-$wzKbm = New-WizardButton $p 'Mouse and keyboard' 0 72 520 { Set-ChoiceValue 'native_mouse' 'on'; Show-WizardStep (Get-WizardNext) } $true
+$wzPad = New-WizardButton $p 'Controller' 0 0 520 { Set-ChoiceValue 'kbm_controls' 'off'; Show-WizardStep (Get-WizardNext) } $true
+$wzKbm = New-WizardButton $p 'Mouse and keyboard' 0 72 520 { Set-ChoiceValue 'kbm_controls' 'on'; Show-WizardStep (Get-WizardNext) } $true
 
 # Controls (after "How will you play?"): what every key and button does, on a keyboard drawn here, and a
 # click on a key to change it. Mouse and keyboard: the bindings of the Controls tab's grid ($grid, saved to
 # bindings.ini as it changes) on a keyboard and a mouse, larp's own F-keys apart; a controller: the pad's
-# buttons as the title uses them (its own; not changed here) and larp's chords.
+# buttons as the game uses them (its own; not changed here) and larp's chords. After native-truekeys' keycap
+# idea (Night6767, MIT); the layout and wording are larp's.
 # DualSense (after Controls, for a controller player): how the pad is connected (haptics need USB), and its
 # options, each a list of the launcher's own (the Input tab's rows: one setting, two places).
 $p = New-WizardStep 'dualsense'
@@ -4975,12 +5291,15 @@ $wzKeyWarn.ForeColor = $Theme.Warn
 $wzKeyWarn.Text = 'Keys follow the game''s Default control scheme. Turn aim assist, camera shake and the like off in the game''s own Controller settings: they are made for a pad and fight the mouse.'
 $p.Controls.Add($wzKeyWarn)
 
-# larp's own keys (not the title's; not changed here).
+# larp's own keys (not the game's; not changed here). F6 is the custom radio's.
 $larpKeys = [ordered]@{
+    'F4' = 'larp: optional plugin menu'
+    'F6' = 'Custom radio: play / pause'
     'F7' = 'larp: first person on / off'
     'F9' = 'larp: performance panel'
     'F10' = 'larp: settings menu (F10)'
     'F11' = 'larp: HDR screenshot'
+    'Ins' = 'larp: optional plugin menu'
 }
 # The keyboard, in key widths (u): rows of (label, bindings name, width); an empty name is a gap.
 $kbRows = @(
@@ -5027,7 +5346,7 @@ $wzKeyPanel.Controls.Add($mouseHead)
 
 # What a key cap shows under its name: a few short words (a cap is about 7 letters wide, and a longer word
 # broke in the middle: "Weapo / n slot 1"); the whole of it is in the key's tip.
-$larpCapText = @{ 'F7' = '1st person'; 'F9' = 'Perf panel'; 'F10' = 'Menu'; 'F11' = 'HDR shot' }
+$larpCapText = @{ 'F6' = 'Radio'; 'F7' = '1st person'; 'F9' = 'Perf panel'; 'F10' = 'Menu'; 'F11' = 'HDR shot' }
 function Get-CapText([string]$what, [int]$width = 37) {
     $s = ($what -split ' / |; | \(| \[')[0].Trim()
     foreach ($r in @(@('^Weapon slot ', 'Weapon '), @('Weapon', 'Wpn'), @('vehicle', 'veh'), @('Vehicle', 'Veh'), @('previous', 'prev'), @('Previous', 'Prev'),
@@ -5072,7 +5391,7 @@ function Get-KeyUses([string]$name) {
     return , $uses
 }
 function Update-WizardKeys {
-    $kbm = (Get-Choice 'native_mouse') -eq 'on'
+    $kbm = (Get-Choice 'kbm_controls') -eq 'on'
     $wzKeyPanel.Visible = $kbm; $wzKeyLegend.Visible = $kbm; $wzKeyReset.Visible = $kbm; $wzKeyAll.Visible = $false
     if (-not $kbm) { Update-WizardPad; return }
     $wzPadPs.Visible = $false; $wzPadXbox.Visible = $false
@@ -5098,7 +5417,7 @@ $wzKeyMenu = New-Object System.Windows.Forms.ContextMenuStrip
 function Show-KeyMenu($cap) {
     $label, $name = $cap.Tag
     if (-not $name) { return }
-    if ($larpKeys[$name]) { [void][System.Windows.Forms.MessageBox]::Show("$label is larp's own key: $($larpKeys[$name]).", 'larp-more-better'); return }
+    if ($larpKeys[$name]) { [void][System.Windows.Forms.MessageBox]::Show("$label is larp's own key: $($larpKeys[$name]).", 'larp'); return }
     $wzKeyMenu.Items.Clear()
     $head = $wzKeyMenu.Items.Add("$label does:"); $head.Enabled = $false
     $uses = Get-KeyUses $name
@@ -5213,7 +5532,7 @@ function Update-WizardPad {
         $wzPadPanel.Controls.Add($l)
         $i++
     }
-    $wzKeyInfo.Text = "The controller as the title uses it ($(if ($scheme -eq 'classic') { 'Classic' } else { 'Default' }) control scheme; change the scheme in Settings > Controls). larp's own: View + Menu (or LB + RB + View) opens larp's settings menu (F10); PlayStation pads get their adaptive triggers, haptics and light bar."
+    $wzKeyInfo.Text = "The controller as the game uses it ($(if ($scheme -eq 'classic') { 'Classic' } else { 'Default' }) control scheme; change the scheme in the game's Settings > Controls). larp's own: View + Menu (or LB + RB + View) opens larp's settings menu (F10); PlayStation pads get their adaptive triggers, haptics and light bar."
 }
 
 function Set-WizardConsole([string]$mode) {
@@ -5269,9 +5588,7 @@ $wzUncapped = New-WizardButton $p 'Uncapped (recommended): lowest latency, as fa
 # RTX 20, 30 and 40: MFG Unlocker offered here (the graphics page has the same box).
 $wzPaceMfg = New-WizardButton $p 'Enable DLSS multi frame generation (3x, 4x and more from the next start)' 0 210 720 {
     if (Test-MfgUnlockerAvailable $gpu $Bin) {
-        Set-ChoiceValue 'mfg_unlocker' 'on'
-        if ($choices.Contains('streamline')) { Set-ChoiceValue 'streamline' 'on' }
-        if ($gameChoices.Contains('frame_generator')) { Set-GameChoice 'frame_generator' 'dlss' }
+        Enable-WizardMfgUnlocker
         $wzPaceMfg.Text = 'DLSS MFG unlock: on (from the next start)'
     }
 } $false
@@ -5395,15 +5712,8 @@ $wzMfg.Size = New-Object System.Drawing.Size(900, 26)
 $wzMfg.ForeColor = $Theme.Text
 $wzMfg.Visible = $wzMfgCard
 $wzMfg.Add_Click({
-    if ($wzMfg.Checked -and -not (Test-MfgUnlockerAvailable $gpu $Bin)) { $wzMfg.Checked = $false }
-    Set-ChoiceValue 'mfg_unlocker' $(if ($wzMfg.Checked) { 'on' } else { 'off' })
-    # Its frame generation is DLSS's, through Streamline.
-    if ($wzMfg.Checked) {
-        if ($choices.Contains('streamline')) { Set-ChoiceValue 'streamline' 'on' }
-        if ($gameChoices.Contains('frame_generator')) { Set-GameChoice 'frame_generator' 'dlss' }
-        $v = Get-FgValue $true
-        if ($v) { Set-GameChoice 'frame_generation' $v }
-    }
+    if ($wzMfg.Checked -and (Test-MfgUnlockerAvailable $gpu $Bin)) { Enable-WizardMfgUnlocker }
+    else { $wzMfg.Checked = $false; Set-ChoiceValue 'mfg_unlocker' 'off' }
 })
 Add-FocusMark $wzMfg
 $p.Controls.Add($wzMfg)
@@ -5415,6 +5725,17 @@ $wzGraphics = @{
     nvidia = @(@('DLSS Ray Reconstruction and frame generation (recommended on RTX 40 and 50)', 'dlss-rr', 'default', ''), @('DLSS and frame generation (RTX 40 and 50)', 'dlss', 'default', ''), @('DLSS, no frame generation (RTX 20 and 30)', 'dlss', '', ''), @('The game''s own upscaling', 'default', '', ''))
     amd = @(@('FSR and frame generation (recommended)', 'fsr', 'fsr', ''), @('FSR, no frame generation', 'fsr', '', ''), @('The game''s own upscaling', 'default', '', ''))
     intel = @(@('FSR upscaling and XeSS frame generation (recommended)', 'fsr', 'fsr', '2'), @('FSR, no frame generation', 'fsr', '', 'off'), @('The game''s own upscaling', 'default', '', 'off'))
+}
+function Enable-WizardMfgUnlocker {
+    Set-ChoiceValue 'mfg_unlocker' 'on'
+    if ($choices.Contains('streamline')) { Set-ChoiceValue 'streamline' 'on' }
+    if ($gameChoices.Contains('frame_generator') -and (Get-GameValue 'frame_generator') -in '', 'default') {
+        Set-GameChoice 'frame_generator' 'dlss'
+    }
+    if (-not (Test-FrameGenerationEnabled (Get-GameValue 'frame_generation'))) {
+        $v = Get-FgValue $true
+        if ($v) { Set-GameChoice 'frame_generation' $v }
+    }
 }
 # frame_generation's value for on (the first that generates) or off, as the game's settings file lists them.
 function Get-FgValue([bool]$on) {
@@ -5568,9 +5889,12 @@ foreach ($sp in @(, @('opt', 'hdr_tonemap', 'Tone mapping')) + $hdrSliderSpecs) 
 # the settings on the left as they change (hdrshots.ps1), or the reference picture.
 $wzHdrShot = New-Object System.Windows.Forms.ComboBox
 $wzHdrShot.DropDownStyle = 'DropDownList'
-$wzHdrShot.Location = New-Object System.Drawing.Point(640, 0); $wzHdrShot.Size = New-Object System.Drawing.Size(330, 26)
+$wzHdrShot.Location = New-Object System.Drawing.Point(640, 0); $wzHdrShot.Size = New-Object System.Drawing.Size(250, 26)
 $wzHdrShot.FlatStyle = 'Flat'; $wzHdrShot.BackColor = $Theme.Field; $wzHdrShot.ForeColor = $Theme.Text
 $p.Controls.Add($wzHdrShot)
+$wzHdrRefreshBtn = New-WizardButton $p 'Refresh' 896 0 76 { Update-HdrShotList; Update-HdrPreview }
+$wzHdrRefreshBtn.Height = 26
+$tips.SetToolTip($wzHdrRefreshBtn, 'Rescan hdrcalibration\ for new F11 HDR calibration screenshots (.lhdr).')
 $wzHdrFullBtn = New-WizardButton $p 'Full screen' 978 0 102 { Enter-HdrFull }
 $wzHdrFullBtn.Height = 26
 $tips.SetToolTip($wzHdrFullBtn, 'The picture across the whole screen, with these settings over it (Esc to come back, H to hide them).')
@@ -5591,11 +5915,20 @@ $script:hdrShots = @()
 $script:hdrShotCache = @{}
 # The list: the screenshots in hdrcalibration\ (newest first), then the reference picture.
 function Update-HdrShotList {
+    $prevPath = if ($wzHdrShot.SelectedIndex -ge 0 -and $wzHdrShot.SelectedIndex -lt $script:hdrShots.Count) { $script:hdrShots[$wzHdrShot.SelectedIndex].FullName } else { '' }
     $script:hdrShots = @(Get-HdrShots $Root)
+    $live = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $script:hdrShots) { [void]$live.Add($f.FullName) }
+    foreach ($k in @($script:hdrShotCache.Keys)) { if (-not $live.Contains($k)) { $script:hdrShotCache.Remove($k) } }
     $wzHdrShot.Items.Clear()
-    foreach ($f in $script:hdrShots) { [void]$wzHdrShot.Items.Add("Your screenshot, $($f.LastWriteTime.ToString('d MMM yyyy HH:mm'))") }
+    $pick = 0
+    for ($idx = 0; $idx -lt $script:hdrShots.Count; $idx++) {
+        $f = $script:hdrShots[$idx]
+        [void]$wzHdrShot.Items.Add("Your screenshot, $($f.LastWriteTime.ToString('d MMM yyyy HH:mm'))")
+        if ($prevPath -and $f.FullName -ieq $prevPath) { $pick = $idx }
+    }
     [void]$wzHdrShot.Items.Add('The reference picture')
-    $wzHdrShot.SelectedIndex = 0
+    $wzHdrShot.SelectedIndex = $pick
 }
 # A setting's number as the calibration rows hold it ('default' or none: `fallback`).
 function Get-HdrNumber([string]$from, [string]$key, [double]$fallback) {
@@ -5615,7 +5948,15 @@ function Update-HdrPreview {
         Set-HdrWatch $script:hdrPreviewWatch ''
         $wzHdrPic.Image = $script:hdrRefImage
         if ($script:hdrFull) { $script:hdrFull.Box.BackgroundImage = $script:hdrRefImage }
-        $wzHdrPicNote.Text = if ($script:hdrRefImage) { 'The game with RenoDRT at the reference settings (an SDR picture of it: your monitor shows the real thing in play). Press F11 in play (HDR on) to take your own: they show here, tone mapped live as you change the settings.' } else { 'Press F11 in play (HDR on) to save an HDR screenshot: it shows here, tone mapped live with the settings on the left. (They are kept in the hdrcalibration folder.)' }
+        $shotsDir = Join-Path $Root 'screenshots'
+        $hasJxr = (Test-Path -LiteralPath $shotsDir) -and (@(Get-ChildItem -LiteralPath $shotsDir -Filter '*.jxr' -File -ErrorAction SilentlyContinue).Count -gt 0)
+        $wzHdrPicNote.Text = if ($hasJxr) {
+            'HDR screenshots (.jxr) were found in screenshots\, but hdrcalibration\ has no .lhdr calibration captures yet. Make sure HDR and an HDR tone mapper (not Off) are enabled when pressing F11 in play, then click Refresh.'
+        } elseif ($script:hdrRefImage) {
+            'The game with RenoDRT at the reference settings (an SDR picture of it: your monitor shows the real thing in play). Press F11 in play (HDR on) to take your own: they show here, tone mapped live as you change the settings.'
+        } else {
+            'Press F11 in play (HDR on) to save an HDR screenshot: it shows here, tone mapped live with the settings on the left. (They are kept in the hdrcalibration folder.)'
+        }
         return
     }
     $f = $script:hdrShots[$i]
@@ -5795,9 +6136,12 @@ function Sync-WizardTexture {
 $p.Controls.Add($wzTex)
 $wzQuality = @()
 $wy = 90
-# Low applies the Series S quality and ray-tracing values without forcing the Series S hardware profile:
-# bin\presets\series-s-own.txt stores the Series S profile settings (or updates from local play logs).
-# Without it, falls back to the Low tier. Full-resolution native AA is lowered to Quality.
+# Low uses the Series S profile baseline settings
+# for it, below the Series X's), without forcing the Series S profile (the user's word, 11 Dec): the game's own
+# Series S value of each quality and ray-tracing row, written as ours. larp.exe logs them at a Series S run's first
+# settings apply ("the title's own values (Xbox Series S): key=value ..."); bin\presets\series-s-own.txt keeps
+# them (shipped: the game's own values of a Series S run of 11 Dec, b99f876b; or taken from this PC's logs). Without them: the game's Low tier. No full-resolution upscaling
+# (DLAA / Native AA, which the Series S lacks): that is made Quality.
 function Get-SeriesSValues {
     $file = Join-Path $Bin 'presets\series-s-own.txt'
     $line = ''
@@ -5813,23 +6157,24 @@ function Get-SeriesSValues {
     foreach ($kv in ($line -split '\s+')) { if ($kv -cmatch '^([A-Za-z0-9_]+)=(.+)$') { $v[$Matches[1]] = $Matches[2] } }
     $v
 }
-function Set-WizardSeriesSLow {
-    $script:inSeriesSLow = $true
-    try { Set-WizardSeriesSLowRows } finally { $script:inSeriesSLow = $false }
+function Set-WizardPerfLow {
+    $script:inLowPreset = $true
+    try { Set-WizardPerfLowRows } finally { $script:inLowPreset = $false }
     $script:wzQualityPick = 'low'
 }
-function Set-WizardSeriesSLowRows {
+function Set-WizardPerfLowRows {
     $s = Get-SeriesSValues
     if ($s.Count) {
         Set-GameChoice 'quality_preset' 'default'
-        # Every graphics row from the Series S profile (detail, ray tracing, LOD, texture and water rows), not the
+        # Every graphics row the game gave the Series S (detail, ray tracing, LOD, texture and water rows), not the
         # screen, frame rate, anti-aliasing, motion blur, gamma and sharpening: those stay as set. Held rows stay held.
         $notThese = @('quality_preset', 'rt_preset', 'graphics_quality_preset', 'resolution', 'frame_rate', 'desired_fps', 'scaling_mode', 'taa',
             'motion_blur', 'motion_blur_limit', 'motion_blur_scale', 'gamma', 'sync_interval', 'sharpen_intensity')
         foreach ($r in $gameRows) {
             if ($r.Key -in $notThese -or -not $gameChoices.Contains($r.Key) -or -not $s.Contains($r.Key)) { continue }
             $v = [string]$s[$r.Key]
-            # Numeric levels outside a word-valued row's list stay at default.
+            # A number the row's list of words does not have (volumetrics and water quality: 4 on both consoles, past
+            # Ultra): the game's own, which it is; larp would not take the number (verified Series S values).
             $words = @($r.Items | Where-Object { $_ -in 'low', 'medium', 'high', 'ultra' })
             if ($v -match '^-?[0-9.]+$' -and $words.Count -gt 0 -and @($r.Items) -notcontains $v) { $v = 'default' }
             Set-GameChoice $r.Key $v
@@ -5863,8 +6208,8 @@ function Set-WizardQualityFloor([string]$level) {
         if ($was -eq 'default' -or [Array]::IndexOf($order, $was) -ge $want) { Set-GameChoice $r.Key $was } else { Set-GameChoice $r.Key $level }
     }
 }
-foreach ($q in @(@('Low (Series S profile, performance friendly)', 'low'), @('Medium', 'medium'), @('High', 'high'), @('Ultra: the best picture', 'ultra'), @('The game''s own (the console''s)', 'default'))) {
-    $b = New-WizardButton $p $q[0] 0 $wy 520 { if ($this.Tag -eq 'low') { Set-WizardSeriesSLow } elseif ($this.Tag -in 'medium', 'high') { Set-WizardQualityFloor $this.Tag } else { Set-GameChoice 'quality_preset' $this.Tag }; Update-WizardStep } $true
+foreach ($q in @(@('Low (Performance)', 'low'), @('Medium', 'medium'), @('High', 'high'), @('Ultra: the best picture', 'ultra'), @('The game''s own (the console''s)', 'default'))) {
+    $b = New-WizardButton $p $q[0] 0 $wy 520 { if ($this.Tag -eq 'low') { Set-WizardPerfLow } elseif ($this.Tag -in 'medium', 'high') { Set-WizardQualityFloor $this.Tag } else { Set-GameChoice 'quality_preset' $this.Tag }; Update-WizardStep } $true
     $b.Height = 44
     $b.Tag = $q[1]
     $wzQuality += $b
@@ -5895,7 +6240,7 @@ $wzRtNote.ForeColor = $Theme.Muted
 $p.Controls.Add($wzRtNote)
 function Update-WizardRtNote {
     $wzRtNote.Text = if ($wzRtUltra.Checked) {
-        'Every ray-tracing option is safe at any level (global illumination Ultra runs as High+). Its upgrades show on options at High or above. Point at an option for more.'
+        'Experimental RT is opt-in (global illumination Ultra runs as full-res Q3) and can over-brighten some interior mirrors. Point at an option for more.'
     } else {
         'Every ray-tracing option is safe, but global illumination Ultra runs as High. Local shadows: turn on before the game starts. Point at an option for more.'
     }
@@ -5933,22 +6278,20 @@ foreach ($k in $rtKeys) {
     $ry += 30
 }
 # Shadows that look wrong: ray-traced sun shadows above Low leave hair out of the sun's shadows, so hair glows in
-# sunlight (larp holds them at Low unless LARP_RT_SUN_ABOVE_LOW=1); soft shadows above Low
-# leave square 16 x 16 tiles on lit surfaces on NVIDIA. Offered here with one
-# button that sets both to Low (the console default).
+# sunlight (found 2026-12-10; larp holds them at Low unless LARP_RT_SUN_ABOVE_LOW=1); soft shadows above Low
+# leave square 16 x 16 tiles on lit floors, walls and people on NVIDIA. Said here with one
+# button that sets both to Low (the game's own sun shadows are Low).
 $wzShadowWarn = New-Object System.Windows.Forms.Label
 $wzShadowWarn.Location = New-Object System.Drawing.Point(560, 350); $wzShadowWarn.Size = New-Object System.Drawing.Size(530, 40)
 $wzShadowWarn.ForeColor = $Theme.Warn
 $p.Controls.Add($wzShadowWarn)
-$wzShadowFix = New-WizardButton $p 'Set them to Low here too (as they run)' 560 392 530 {
+$wzShadowFix = New-WizardButton $p 'Set RT sun shadows to Low here too (as they run)' 560 392 530 {
     if ((Get-GameChoice 'rt_directional_shadows') -in @('medium', 'high', 'ultra')) { Set-GameChoice 'rt_directional_shadows' 'low' }
-    if ((Get-GameChoice 'shadow_soft_shadows') -in @('medium', 'high', 'ultra')) { Set-GameChoice 'shadow_soft_shadows' 'low' }
     Sync-WizardRt
 }
 function Update-WizardShadowWarn {
     $why = @()
     if ($gameChoices.Contains('rt_directional_shadows') -and (Get-GameChoice 'rt_directional_shadows') -in @('medium', 'high', 'ultra')) { $why += 'ray-traced sun shadows run at Low (held: above it hair glows in sunlight)' }
-    if ($gameChoices.Contains('shadow_soft_shadows') -and (Get-GameChoice 'shadow_soft_shadows') -in @('medium', 'high', 'ultra')) { $why += 'soft shadows run at Low (held: above it blocky square shadows)' }
     $show = $why.Count -gt 0
     $wzShadowWarn.Visible = $show; $wzShadowFix.Visible = $show
     if ($show) { $wzShadowWarn.Text = (($why -join '; ') + '.').Substring(0, 1).ToUpper() + (($why -join '; ') + '.').Substring(1) }
@@ -5968,9 +6311,9 @@ function Sync-WizardRt {
     }
 }
 
-# Experimental texture-budget and GPU-barrier tuning: each part writes an env.ini line
-# (launch.ps1 sets them last), off unless ticked here; the same lines as the Debugging options list.
-$atlasHead = '# Experimental memory and barrier tuning (the launcher''s wizard)'
+# Experimental texture-budget and GPU-wait tuning switches (written to env.ini when ticked).
+$atlasUrl = ''
+$atlasHead = '# The Atlas package (the launcher''s wizard)'
 # env.ini as the box holds it now: name -> value.
 function Get-EnvMap {
     $m = @{}
@@ -5998,14 +6341,23 @@ function Set-EnvLine([string]$var, [string]$value) {
     Save-Env
 }
 $p = New-WizardStep 'atlas'
-$wzAtlasLink = New-Object System.Windows.Forms.Label
-$wzAtlasLink.Text = 'Experimental memory and GPU-barrier tuning options'
-$wzAtlasLink.Location = New-Object System.Drawing.Point(2, 2); $wzAtlasLink.AutoSize = $true
+$wzAtlasIcon = New-Object System.Windows.Forms.PictureBox
+$wzAtlasIcon.Location = New-Object System.Drawing.Point(0, 0); $wzAtlasIcon.Size = New-Object System.Drawing.Size(44, 44)
+$wzAtlasIcon.SizeMode = 'Zoom'; $wzAtlasIcon.Cursor = [System.Windows.Forms.Cursors]::Hand
+# Optional custom icon slot.
+if (-not $wzAtlasIcon.Image) { $wzAtlasIcon.BackColor = $Theme.Field }
+
+$p.Controls.Add($wzAtlasIcon)
+$wzAtlasLink = New-Object System.Windows.Forms.LinkLabel
+$wzAtlasLink.Text = 'Experimental Texture & GPU-Wait Switches'
+$wzAtlasLink.Location = New-Object System.Drawing.Point(54, 2); $wzAtlasLink.AutoSize = $true
 $wzAtlasLink.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
-$wzAtlasLink.ForeColor = $Theme.Text
+$wzAtlasLink.LinkColor = $Theme.Text; $wzAtlasLink.ActiveLinkColor = $Theme.Accent; $wzAtlasLink.VisitedLinkColor = $Theme.Text
+
+$tips.SetToolTip($wzAtlasLink, $atlasUrl)
 $p.Controls.Add($wzAtlasLink)
 $wzAtlasState = New-Object System.Windows.Forms.Label
-$wzAtlasState.Location = New-Object System.Drawing.Point(2, 24); $wzAtlasState.Size = New-Object System.Drawing.Size(1080, 20)
+$wzAtlasState.Location = New-Object System.Drawing.Point(54, 24); $wzAtlasState.Size = New-Object System.Drawing.Size(1040, 20)
 $wzAtlasState.ForeColor = $Theme.Muted
 $p.Controls.Add($wzAtlasState)
 # Its parts: variable, name, value when ticked, what it does. The Mid-Layer's budget has a choice of orders.
@@ -6058,7 +6410,9 @@ $wzAtlasOrder.Add_SelectionChangeCommitted({
 })
 Add-FocusMark $wzAtlasOrder
 $p.Controls.Add($wzAtlasOrder)
-# Recommended experimental tuning subset (conservative barrier & cache flags only).
+# Recommended tuning defaults; the upload pool and shared root signatures are newer
+# (Atlas v1.6 / v1.8) and not proven on larp: the first run with them all on (10 Dec) showed blocky
+# smears from the upload pool.
 $atlasRecommended = @('LARP_MIDLAYER_BUDGET', 'LARP_DRIVER_CACHE_QUIET', 'LARP_COMPUTE_CHAIN_TEX', 'LARP_SYNC_AFTER_COMPUTE')
 $wzAtlasAll = New-WizardButton $p 'Tick recommended set' 0 288 255 {
     foreach ($cb in $wzAtlasChecks) {
@@ -6124,12 +6478,15 @@ $wzDuNote.ForeColor = $Theme.Muted; $wzDuNote.BackColor = $Theme.Back
 $wzDuNote.Font = New-Object System.Drawing.Font('Segoe UI', 10)
 $p.Controls.Add($wzDuNote)
 
-# DLSS 5 (optional): load a user-supplied local model file and calibrate its blend weights.
+# DLSS 5 (optional): where its model comes from (the community's Discord: not shipped) and adding it; then, once
+# one is added, its calibration: the strengths as sliders in fine steps with a typed number and the default.
 $isRtx50 = $gpu -match 'RTX\s*50[0-9]{2}'
 $p = New-WizardStep 'dlss5'
 $wzNrState = New-Object System.Windows.Forms.Label
 $wzNrState.Location = New-Object System.Drawing.Point(2, 0); $wzNrState.Size = New-Object System.Drawing.Size(1080, 44); $wzNrState.ForeColor = $Theme.Muted
 $p.Controls.Add($wzNrState)
+# The model for this card: RTX 50 the standard build (in the package), any other card the FP16 build from the
+# GraphicsMods pack, each checked by checksum (bin\graphicsmods.sha256).
 $wzNrDiscord = New-WizardButton $p 'Use DLSS 5: put in the model for my card' 0 56 620 { if (Install-DlssNrForCard $isRtx50) { Update-WizardDlss5; Show-WizardStep (Get-WizardNext) } else { Update-WizardDlss5 } } $true
 $wzNrAdd = New-WizardButton $p 'Add a model I have downloaded (.rar or .dll)...' 0 128 620 { if (Add-DlssNrModel) { Set-WizardNrBuild }; Update-WizardDlss5 } $true
 $wzNrSkip = New-WizardButton $p 'Skip: no DLSS 5' 0 200 620 { Set-ChoiceValue 'dlss_nr' 'off'; Show-WizardStep 'done' } $true
@@ -6142,7 +6499,7 @@ function Set-WizardNrBuild {
 }
 function Update-WizardDlss5 {
     $have = @(@('standard', 'newest (RTX 50)'), @('fp16', 'unlocked (RTX 20, 30 and 40)') | Where-Object { Test-DlssNrBuild $_[0] } | ForEach-Object { $_[1] })
-    $card = if ($isRtx50) { 'Your card is an RTX 50: the standard build suits it.' } else { 'Your card is older than RTX 50: the FP16 build suits it (supply a local file if you have one).' }
+    $card = if ($isRtx50) { 'Your card is an RTX 50: the standard build suits it (in the package).' } else { 'Your card is older than RTX 50: the FP16 build suits it, from the GraphicsMods pack (GraphicsMods.7z).' }
     if ($have.Count) { $wzNrState.Text = "Added: $($have -join ', '). $card Next: its calibration."; $wzNrState.ForeColor = $Theme.Good }
     else { $wzNrState.Text = "Not added yet. $card"; $wzNrState.ForeColor = $Theme.Muted }
 }
@@ -6227,6 +6584,19 @@ function Update-WizardDlss5Tone {
     }
 }
 
+$p = New-WizardStep 'mods'
+$wzViseInstall = New-WizardButton $p 'Optional plugins (place in mods\ folder)' 0 0 620 { Install-PluginBundleFromZip } $true
+$wzViseOn = New-WizardButton $p 'Plugins enabled' 0 0 620 { Update-WizardStep } $true
+$wzViseOff = New-WizardButton $p 'Plugins disabled' 0 72 620 { Update-WizardStep } $true
+$wzModChecks = @()
+# The mods in a list of their own that scrolls once more of them come than fit above the Back and Next buttons.
+$wzModList = New-Object System.Windows.Forms.Panel
+$wzModList.Location = New-Object System.Drawing.Point(0, 150); $wzModList.Size = New-Object System.Drawing.Size(760, 262)
+$wzModList.AutoScroll = $true; Set-DarkScroll $wzModList
+$wzModList.BackColor = $Theme.Back
+$p.Controls.Add($wzModList)
+# Optional plugin cards omitted in this launcher build.
+
 $p = New-WizardStep 'done'
 $wzPlay = New-WizardButton $p 'Play' 0 0 360 { Start-Game (Get-Choice '_console') } $true
 $wzDebug = New-WizardButton $p 'Debugging options (A/B)...' 0 372 260 { Show-DebugOptions }
@@ -6282,6 +6652,11 @@ $p.Controls.Add($wzWhatsNewBox)
 $wzHomeState = New-Object System.Windows.Forms.Label
 $wzHomeState.Location = New-Object System.Drawing.Point(2, 356)
 $wzHomeState.Size = New-Object System.Drawing.Size(540, 40)
+# ---- Optional user wallpapers in bin\wizard\wallpapers and F11 screenshots skin the launcher views.
+function Test-ArtworkPresent {
+    (Test-Path -LiteralPath $wallpapersDir) -and [bool](Get-ChildItem -LiteralPath $wallpapersDir -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.jpg', '.jpeg', '.png', '.webp' } | Select-Object -First 1)
+}
+function Request-ArtworkPack { }
 
 # What this PC lacks that would help it (each only where it applies): a button that offers each in turn.
 function Get-MissingCompanions {
@@ -6332,7 +6707,7 @@ function Get-WizardNext {
     # DLSS 5 only on an NVIDIA card, and its calibration only once a model is added.
     if ($next -eq 'dlss5' -and -not $isNvidia) { $i++; $next = $wzOrder[$i + 1] }
     if ($next -eq 'dlss5tone' -and -not ((Test-DlssNrBuild 'standard') -or (Test-DlssNrBuild 'fp16'))) { $i++; $next = $wzOrder[$i + 1] }
-    if ($next -eq 'dualsense' -and ((Get-Choice 'native_mouse') -eq 'on' -or (Get-WizardPadType) -ne 'ps')) { $i++; $next = $wzOrder[$i + 1] }
+    if ($next -eq 'dualsense' -and ((Get-Choice 'kbm_controls') -eq 'on' -or (Get-WizardPadType) -ne 'ps')) { $i++; $next = $wzOrder[$i + 1] }
     $next
 }
 # The step's text and state as things are now.
@@ -6344,7 +6719,7 @@ function Update-WizardStep {
         'folder' {
             $d = Get-GameDir
             if ($d -and (Test-GameDir $d)) { $wzFolderState.Text = "Found: $d"; $wzFolderState.ForeColor = $Theme.Good }
-            elseif ($d) { $wzFolderState.Text = "No Xbox Series (GDK) executable found at: $d"; $wzFolderState.ForeColor = $Theme.Warn }
+            elseif ($d) { $wzFolderState.Text = "Not a valid title folder: $d (no MicrosoftGame.config or executable there)"; $wzFolderState.ForeColor = $Theme.Warn }
             else { $wzFolderState.Text = 'Not chosen yet.'; $wzFolderState.ForeColor = $Theme.Muted }
         }
         'saves' {
@@ -6361,7 +6736,7 @@ function Update-WizardStep {
             if ($f) { $wzSavesNewest.Text = "Import the newest: $($f.Build), $($f.Count) save(s), $(if ($f.Modified) { $f.Modified.ToString('d MMM yyyy HH:mm') })" }
             else { $wzSavesState.Text += ' No saves of other builds found in the usual places: choose a folder or zip below, or press Next.' }
         }
-        'input' { Set-WizardPicked @($wzPad, $wzKbm) $(if ((Get-Choice 'native_mouse') -eq 'on') { $wzKbm } else { $wzPad }) }
+        'input' { Set-WizardPicked @($wzPad, $wzKbm) $(if ((Get-Choice 'kbm_controls') -eq 'on') { $wzKbm } else { $wzPad }) }
         'shaders' {
             Set-WizardPicked @($wzShAll, $wzShDrawn) $(if ((Get-Choice 'pipeline_hold') -eq 'drawn') { $wzShDrawn } else { $wzShAll })
             $vp = Get-Choice 'vram_priority'
@@ -6377,8 +6752,8 @@ function Update-WizardStep {
         }
         'pacing' {
             Set-WizardPicked @($wzSmooth, $wzUncapped) $(if ((Get-Choice 'frame_pacing') -eq 'cap') { $wzUncapped } elseif ((Get-Choice 'frame_pacing') -eq 'smooth') { $wzSmooth } else { $null })
-            if ($wzPaceMfg.Visible -and (Get-Choice 'mfg_unlocker') -eq 'on') { $wzPaceMfg.Text = 'DLSS MFG unlock: on (from the next start)' }
-            $wzPacingNote.Text = if ((Get-Choice 'native_mouse') -eq 'on') { 'With mouse and keyboard, Uncapped is recommended: Smooth can make the mouse camera stutter.' } else { '' }
+            if ($wzPaceMfg.Visible -and (Test-WizardMfgOn (Get-Choice 'mfg_unlocker') $gpu $Bin)) { $wzPaceMfg.Text = 'DLSS MFG unlock: on (from the next start)' }
+            $wzPacingNote.Text = if ((Get-Choice 'kbm_controls') -eq 'on') { 'With mouse and keyboard, Uncapped is recommended: Smooth can make the mouse camera stutter.' } else { '' }
         }
         'controls' { Update-WizardKeys; $body = $wzKeyInfo.Text }
         'dualsense' { Update-WizardDualSense }
@@ -6403,8 +6778,10 @@ function Update-WizardStep {
                 if ($from -and $from.SelectedIndex -ge 0 -and $from.SelectedIndex -lt $row[2].Items.Count) { $row[2].SelectedIndex = $from.SelectedIndex }
             }
             foreach ($s in $wzHdrSliders) { Sync-HdrSlider $s }
-            # Screenshots taken since the list was made, then the picture with the settings as they are.
-            if (@(Get-HdrShots $Root).Count -ne $script:hdrShots.Count) { Update-HdrShotList } else { Update-HdrPreview }
+            # Screenshots taken or replaced since the list was made, then the picture with the settings as they are.
+            $latestHdr = @(Get-HdrShots $Root)
+            if (Test-HdrShotListChanged $script:hdrShots $latestHdr) { Update-HdrShotList }
+            Update-HdrPreview
             Set-HdrShotsSeen
         }
         'quality' {
@@ -6413,9 +6790,10 @@ function Update-WizardStep {
             $have = $gameChoices.Contains('quality_preset')
             foreach ($b in $wzQuality) { $b.Visible = $have }
             if ($have) {
-                # Low (Series S) leaves All quality at default while rows hold the Series S values.
+                # Low (Performance) leaves All quality at the game's own (its rows hold the Series S values): shown as Low while
+                # nothing has changed All quality since (12 Dec: the game's own stayed lit).
                 $qTag = Get-GameChoice 'quality_preset'
-                if ($qTag -in 'default', 'series_s' -and $script:wzQualityPick -eq 'low') { $qTag = 'low' }
+                if ($qTag -in 'default', 'perf_low' -and $script:wzQualityPick -eq 'low') { $qTag = 'low' }
                 Set-WizardPicked $wzQuality ($wzQuality | Where-Object { $_.Tag -eq $qTag } | Select-Object -First 1)
             }
             else { $body = 'The quality options come from the game''s settings file, which this package carries (bin\settings-template.ini) or the game writes at its first start. Press Next; set them on the In-game tab or in F10 later.' }
@@ -6425,6 +6803,11 @@ function Update-WizardStep {
             Sync-WizardRt
         }
         'atlas' { Sync-WizardAtlas }
+        'mods' {
+            $wzViseInstall.Visible = $false; $wzViseOn.Visible = $false; $wzViseOff.Visible = $false
+            foreach ($cb in $wzModChecks) { $cb.Parent.Visible = $false }
+            $body = 'Optional .dll and .asi plugins can be placed in the mods\ folder.'
+        }
         'graphics' {
             $who = @{ nvidia = 'your NVIDIA card'; amd = 'your AMD card'; intel = 'your Intel card' }
             $body = "Upscaling renders fewer pixels and fills in the rest; frame generation adds pictures between the game's frames, for smoother motion. Choices for $(if ($mine) { $who[$mine] } else { 'any card' }):"
@@ -6435,7 +6818,7 @@ function Update-WizardStep {
             # The choice set now picked, as the other pages show theirs: its upscaler, and frame generation on or off.
             if ($ready) {
                 $up = Get-GameValue 'upscaler'
-                $fgOn = (Get-GameValue 'frame_generation') -notin @('off', '0', 'none', '1x', 'default', '', $null)
+                $fgOn = Test-FrameGenerationEnabled (Get-GameValue 'frame_generation')
                 $at = -1
                 for ($i = 0; $i -lt $opts.Count; $i++) { if ($opts[$i][1] -eq $up -and ([bool]$opts[$i][2]) -eq $fgOn) { $at = $i; break } }
                 Set-WizardPicked $btns $(if ($at -ge 0) { $btns[$at] } else { $null })
@@ -6444,7 +6827,7 @@ function Update-WizardStep {
             $needHeap = $isNvidia -and ((Get-ShaderHeapMb -ExePath (Get-ActiveLarpExe -BinDir $Bin -RootDir $Root)) -lt (Get-WantedShaderHeapMb))
             $wzHeap.Visible = $needHeap
             $wzMfg.Visible = $wzMfgCard
-            $wzMfg.Checked = (Get-Choice 'mfg_unlocker') -eq 'on'
+            $wzMfg.Checked = Test-WizardMfgOn (Get-Choice 'mfg_unlocker') $gpu $Bin
             if ($needHeap -and -not $script:wzHeapAsked) {
                 # Once per wizard: applied as soon as the page is drawn.
                 $script:wzHeapAsked = $true
@@ -6454,7 +6837,7 @@ function Update-WizardStep {
         'home' {
             $d = Get-GameDir
             $ok = $d -and (Test-GameDir $d)
-            $body = if ($ok) { "Ready: $(if ((Get-Choice '_console') -eq 's') { 'Xbox Series S' } else { 'Xbox Series X' }), $(if ((Get-Choice 'native_mouse') -eq 'on') { 'mouse and keyboard' } else { 'controller' })." } else { 'No Xbox Series (GDK) executable configured: press Setup wizard.' }
+            $body = if ($ok) { "Ready: $(if ((Get-Choice '_console') -eq 's') { 'Xbox Series S' } else { 'Xbox Series X' }), $(if ((Get-Choice 'kbm_controls') -eq 'on') { 'mouse and keyboard' } else { 'controller' })." } else { 'The game''s folder is not set: press Setup wizard.' }
             if ($script:systemAlert) { $body += " $script:systemAlert" }
             $wzHomePlay.Enabled = [bool]$ok
             $wzHomeUpdate.Visible = [bool]$script:pendingUpdate
@@ -6489,7 +6872,7 @@ function Update-WizardStep {
     # Next: where a step needs no answer (the folder once found, the graphics before the first start), or
     # to keep the answer shown.
     $wzReset.Visible = $wzResetKeys.ContainsKey($id)
-    $wzNext.Visible = $id -in 'dlss5', 'dlss5tone', 'folder', 'saves', 'input', 'controls', 'dualsense', 'console', 'display', 'pacing', 'threads', 'shaders', 'hdr', 'hdrtone', 'graphics', 'dlssunlocked', 'quality', 'atlas'
+    $wzNext.Visible = $id -in 'dlss5', 'dlss5tone', 'folder', 'saves', 'input', 'controls', 'dualsense', 'console', 'display', 'pacing', 'threads', 'shaders', 'hdr', 'hdrtone', 'graphics', 'dlssunlocked', 'quality', 'atlas', 'mods'
     $wzNext.Enabled = $id -ne 'folder' -or (Test-WizardFolder)
     # Every setting only at the last page (12 Dec, the user's: the wizard is the way in; the settings stay hidden
     # until its end, where All options is offered).
@@ -6575,7 +6958,7 @@ if ($script:atPoint) { $form.Location = $script:atPoint }
 # ---- Recommended test settings for top-end PCs ----
 # An RTX 5090 with a Ryzen X3D or a top Intel desktop processor (Core i9 12th to 14th generation K, Core
 # Ultra 9 K) is offered, once, a test of the best picture: every quality option at Ultra, all ray tracing at
-# Ultra with Experimental ray tracing and RT tuning Max, volumetrics at full resolution, DLSS at Balanced and
+# Ultra with RT tuning Max (Experimental ray tracing kept off), volumetrics at full resolution, DLSS at Balanced and
 # frame generation at 2x.
 # The answer is kept in ultra-test-offered.txt beside bin\ (delete it to be asked again).
 $cpuName = try { [string](@(Get-CimInstance Win32_Processor -ErrorAction Stop)[0].Name).Trim() } catch { '' }
@@ -6589,7 +6972,7 @@ function Set-TopEndTest {
     if ($gameChoices.Contains('quality_preset')) { Set-GameChoice 'quality_preset' 'ultra' }
     # Volumetrics (fog, light shafts) ray marched at full resolution.
     if ($gameChoices.Contains('volumetrics_raymarch_resolution_unclamped')) { Set-GameChoice 'volumetrics_raymarch_resolution_unclamped' 'on' }
-    if ($choices.Contains('rt_experimental')) { Set-ChoiceValue 'rt_experimental' 'on' }
+    if ($choices.Contains('rt_experimental')) { Set-ChoiceValue 'rt_experimental' 'off' }
     if ($gameChoices.Contains('rt_preset')) { Set-GameChoice 'rt_preset' 'ultra' }
     if ($choices.Contains('rt_ultra')) { Set-ChoiceValue 'rt_ultra' 'max' }
     if ($gameChoices.Contains('upscaler')) { Set-GameChoice 'upscaler' 'dlss' }
@@ -6600,14 +6983,24 @@ function Set-TopEndTest {
     if (Get-Command Update-Ultra -ErrorAction SilentlyContinue) { Update-Ultra }
     Request-Save
 }
+function Get-InitialWizardStep([bool]$FolderOk, [bool]$HasExistingProfile) {
+    if (-not $FolderOk) { return 'folder' }
+    if ($HasExistingProfile) { return 'home' }
+    return 'saves'
+}
+function Test-ShouldOfferTopEndTest([bool]$IsTopEnd, [bool]$AlreadyOffered, [string]$ProfileMarker) {
+    if (-not $IsTopEnd -or $AlreadyOffered) { return $false }
+    if ($ProfileMarker -and $ProfileMarker.Trim().Length -gt 0) { return $false }
+    return $true
+}
 function Invoke-TopEndOffer {
-    if (-not (Test-TopEndPc) -or (Test-Path -LiteralPath $ultraOffered)) { return }
+    if (-not (Test-ShouldOfferTopEndTest (Test-TopEndPc) (Test-Path -LiteralPath $ultraOffered) (Get-ProfileMarker $gameIni))) { return }
     $q = "Recommended test for your PC ($gpu with $cpuName):`r`n`r`n" +
         "  - every quality option at Ultra, volumetrics at full resolution`r`n" +
-        "  - all ray tracing at Ultra, with Experimental ray tracing and RT tuning Max`r`n" +
+        "  - all ray tracing at Ultra, with RT tuning Max`r`n" +
         "  - DLSS at Balanced`r`n" +
         "  - frame generation at 2x`r`n`r`n" +
-        "The best picture larp-more-better can give, for testing on top-end hardware. Try it? Every setting can be changed after (Game and In-game tabs, or F10)."
+        "The best picture larp can give, for testing on top-end hardware. Try it? Every setting can be changed after (Game and In-game tabs, or F10)."
     $a = [System.Windows.Forms.MessageBox]::Show($form, $q, 'Recommended test settings', 'YesNo', 'Question')
     try { Set-Content -LiteralPath $ultraOffered -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $a" -Encoding ascii } catch { }
     if ($a -eq 'Yes') {
@@ -6637,11 +7030,19 @@ $form.Add_Shown({
     # options waits at its last page). An install that chose All options before keeps it.
     if (-not $script:mode -and -not (Test-Path -LiteralPath $guideDone)) {
         $script:mode = 'wizard'; try { Write-LauncherState } catch { }
-        Show-Wizard $(if ($folderOk) { 'saves' } else { 'folder' })
+        $existingProfile = [bool](Get-ProfileMarker $gameIni)
+        Show-Wizard (Get-InitialWizardStep $folderOk $existingProfile)
     }
     elseif ($script:mode -eq 'wizard') { Show-Wizard $(if ($folderOk) { 'home' } else { 'folder' }) }
     elseif (-not (Test-Path -LiteralPath $guideDone)) { Start-Guide } else { [void](Get-StartButton).Focus() }
     $padTimer.Start()
+    # The first start without the artwork pack: asked once, a moment after the window is up.
+    if (-not $script:artAsked -and (Test-Path -LiteralPath $artList) -and -not (Test-ArtworkPresent)) {
+        $artTimer = New-Object System.Windows.Forms.Timer
+        $artTimer.Interval = 1500
+        $artTimer.Add_Tick({ $this.Stop(); $this.Dispose(); try { Request-ArtworkPack } catch { } })
+        $artTimer.Start()
+    }
     # The builds folder (made, or asked for where Windows refuses) and this install's track.
     if ($script:gameFound) { $out.AppendText("Game folder: found and set to $($script:gameFound) (Setup tab: Browse... to choose another).`r`n") }
     try { foreach ($line in @(Initialize-Tracks $Root)) { $out.AppendText("$line`r`n") }; Update-Tracks } catch { $out.AppendText("Tracks: $($_.Exception.Message)`r`n") }
@@ -6656,8 +7057,9 @@ $form.Add_Shown({
         if ($tr_ -and $cur_ -and [IO.Path]::GetFullPath($cur_).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Root).TrimEnd('\')) { Restart-InLauncher $tr_; return }
     }
     if ($Hub) { $form.Text = "$($form.Text)  -  $($TrackNames[$activeTrack])" }
-    # (Off: says so on the Setup tab, checks nothing.)
+    # (Off: says so on the Setup tab and release cards, checks nothing.)
     Start-UpdateCheck
+    Start-ReleaseCards
     # The newest Release Candidate and Experimental build, for the landing cards (whatever Updates says).
     # Top-end PCs: the recommended test settings, once (not over the first start's questions).
     if ($folderOk -and $script:mode) { Invoke-TopEndOffer }

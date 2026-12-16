@@ -1,7 +1,7 @@
 # HDR screenshots for the launcher's HDR calibration (larp-gpu hdrshot.rs): F11 in play saves the scene before
 # the tone mapping as <install>\hdrcalibration\hdr-<unix seconds>.lhdr; here they are listed and tone mapped
 # again with the calibration's settings, live, as the game's tone mapping (shaders\replace\
-# 7c649c422f6208e4.pixel.hdr.hlsl, RenoDRT after RenoDX) would. The preview is an SDR view of the
+# 7c649c422f6208e4.pixel.hdr.hlsl, native RenoDRT after RenoDX) would. The preview is an SDR view of the
 # HDR picture: each channel's PQ level over the peak's, so the peak shows as white and the paper white as a
 # light grey; on the HDR monitor in play the same settings look as they do in the game.
 
@@ -284,9 +284,25 @@ public class LarpHdrShot
 
 # The HDR screenshots in <root>\hdrcalibration, newest first.
 function Get-HdrShots([string]$root) {
+    if (-not $root) { $root = Split-Path -Parent $PSScriptRoot }
     $dir = Join-Path $root 'hdrcalibration'
     if (-not (Test-Path -LiteralPath $dir)) { return @() }
-    @(Get-ChildItem -LiteralPath $dir -Filter '*.lhdr' -File | Sort-Object LastWriteTime -Descending)
+    @(Get-ChildItem -LiteralPath $dir -Filter '*.lhdr' -File | Sort-Object LastWriteTimeUtc -Descending)
+}
+
+function Get-HdrShotSignature($Shots) {
+    $parts = [System.Collections.Generic.List[string]]::new()
+    foreach ($s in @($Shots)) {
+        if (-not $s) { continue }
+        $ticks = if ($s.PSObject.Properties['LastWriteTimeUtc']) { $s.LastWriteTimeUtc.Ticks } else { 0 }
+        $len = if ($s.PSObject.Properties['Length']) { $s.Length } else { 0 }
+        $parts.Add("$($s.FullName)|$ticks|$len")
+    }
+    return ($parts -join "`n")
+}
+
+function Test-HdrShotListChanged($Previous, $Current) {
+    return (Get-HdrShotSignature $Previous) -cne (Get-HdrShotSignature $Current)
 }
 
 # When the calibration last showed the screenshots (hdrcalibration\seen.txt): the Play screen offers the newer ones.

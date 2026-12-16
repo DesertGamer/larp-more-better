@@ -1,70 +1,109 @@
-larp-more-better
-================
+larp-more-better v0.6.0
+Source commit ea948d4
+Windows x64 runtime for Xbox Series (GDK) titles
+================================================
 
-A general-purpose Windows x64 compatibility and translation runtime for
-Xbox Series (GDK) executables.
+Use your own legally obtained title directory containing MicrosoftGame.config,
+the title executable and its data archives.
 
-This build targets Windows x64 users with ray-tracing stability improvements
-on AMD and NVIDIA GPUs, reduced GPU and system memory usage across 6-8 GB
-GPUs and 16 GB PCs, and built-in console and PC graphics quality profiles.
+Upgrading from v0.5.x
+---------------------
+Extract v0.6.0 into a fresh folder. Copy data\, game-dir.txt, options.ini,
+bindings.ini and env.ini from the old install. Leave cache-w5-experimental\
+behind. No bin\shader-replace\ pack or .dxil files are shipped because every
+shader translates natively at runtime. The first launch fills cache-v06\ using
+four packfiles: shaders.data, shaders.index, blobs.data and blobs.index. Later
+starts reuse them.
 
-Reflex 2 Frame Warp is very experimental. Leave this setting off unless
-testing; it can cause stutters, visual artifacts, or crashes, and changes
-frame-generation settings when enabled.
+Up-to-Date NVIDIA Drivers Required
+----------------------------------
+If you use an NVIDIA GPU, install up-to-date NVIDIA drivers before running
+this build. Outdated drivers can cause crashes, DLSS / Frame Generation errors
+or visual artifacts.
 
-No game or proprietary title files are included. Supply your own Xbox Series
-(GDK) executable. NVIDIA users must install an up-to-date driver before
-running this build.
+Driver and Memory Checks
+------------------------
+Driver & XMP/EXPO checks default to on in the Windows launcher's Diagnostics
+options. Disable via `system_checks = off` in options.ini.
 
-Getting started
----------------
-Extract the zip into a clean folder, open launcher.cmd, and complete setup.
-The launcher asks for your user-supplied Xbox Series (GDK) executable (or
-its folder), lets you choose a graphics quality profile, and optionally
-imports existing local saves. After setup you can launch via launcher.cmd
-or use one of the direct graphics quality profile shortcuts:
-  ps5-pro.cmd      balanced high-fidelity console profile (12-16 GB+ GPUs)
-  series-x.cmd     Series X quality profile (12 GB+ GPUs)
-  series-s.cmd     Series S quality profile (8 GB GPUs)
-  high-end-pc.cmd  high-end PC graphics profile (16 GB+ GPUs)
+Quick Start
+-----------
+1. Open larp-launcher.exe, select your title folder, choose a hardware profile
+   and click Play. PS5 Pro uses the monitor's native resolution (including
+   5120x2160 ultrawide, #124), uncapped FPS and Balanced DLSS Ray
+   Reconstruction. You can also use launcher.cmd.
+2. On NVIDIA GPUs, apply the shader heap profile once (nv-profile --mb 2048
+   or --mb 1024). This is also available in the launcher.
+3. Press F10 for the live-only Quick Side Panel or Shift+F10 for the Classic
+   Menu. Press Ctrl+F12 in-game to write a privacy-scrubbed local bug repro
+   bundle (screenshot, position, latest save + companion saves, configs and
+   logs). Keyboard, mouse and controller work together in Auto. Button icons
+   follow the last device used (#66). USB DualSense plays Pad-group sounds on
+   the controller speaker (#132).
 
-The shortcuts apply a profile on first launch, when you choose a different
-profile, or when its file changes. They keep your saved resolution and
-borderless choices. Repeat launches of the same profile keep F10 edits.
-
-The launcher picks bin\larp-znver5.exe on AMD Zen 5 and bin\larp.exe on
-other supported x86-64-v3 CPUs. You can set LARP_CPU_VARIANT in env.ini.
-
-Graphics and frame generation
+Memory mode (Performance tab)
 -----------------------------
-Reflex 2 Frame Warp defaults to off. On supported hardware, select DLSS
-frame generation, choose 3x or 4x, enable Reflex 2 Frame Warp on the
-NVIDIA tab and restart. The equivalent option is frame_warp = on.
+- `Auto` (`low_memory = off`, default): full shader prewarm. 8 GB and 10 GB
+  GPUs allow up to 4,000 MiB of streaming memory (preserving Series S's full
+  3,977 MiB native pool) with the WDDM spill guard active across 7 to 17 GiB
+  cards. On systems with 32 GiB of detected RAM or less, the launcher disables
+  retention of blocking graphics pipelines and keeps the drawn-pipeline policy.
+  At 16 GiB or less, it sets `MIMALLOC_PURGE_DELAY=10`.
+- `Low RAM` (`low_memory = on`): saves extra RAM (~0.5-1 GB) for 16 GB PCs by
+  trimming prewarm and streaming caches. This may add slight pop-in or load
+  hitches. It sets `LARP_PREWARM_TIER=essential`, `LARP_KEEP_DRAWN_PIPELINES=1`,
+  `LARP_KEEP_LASTING_PIPELINES=0`, `LARP_SHED_DXIL=1`,
+  `LARP_INFLATE_CACHE_MB=0`, `LARP_TEX_UPLOAD_BOUND_MB=64`,
+  `LARP_COPY_SLABS_MB=64`, `LARP_WC_KEEP=16` and `MIMALLOC_PURGE_DELAY=10`.
+- Applies at the next start. Quality presets never change it and the old
+  `memory_saver` key is still read without taking effect. A value for any of
+  these variables in the shell or `env.ini` wins. An empty `env.ini` value
+  leaves it to the engine. The launch window prints the active mode and values.
 
-Skodar skips frame generation when no valid camera is available and resets
-its history when the camera returns or either rendering extent changes.
-Setup checks for the Streamline files Skodar needs.
+DLSS Multi Frame Generation
+---------------------------
+With mfg_unlocker = auto, the launcher looks for winmm.dll or MFGUnlocker.dll
+in bin\mfg and mfg, then in the larp mfg or mfg-unlocker folders
+under LocalAppData. A bin\winmm.dll proxy beside larp.exe is the last candidate.
+An explicit LARP_MFG_UNLOCKER_DLL selects a single file in place of the search.
+Empty folders and fallback candidates alone do not trigger a conflict.
+The launcher warns when a selected DLL at another path competes with
+bin\winmm.dll, which another DLL can load early. Keep one proxy path.
+Use mfg_unlocker = off for a bin\winmm.dll proxy that belongs to another mod.
 
-The default frame cap is 60 FPS and the desired frame rate is 30 FPS.
-The high-end-pc.cmd profile uses Medium sun shadows, disables variable rate
-shading, and keeps sync_interval = 2.
+On RTX 40 (Ada), the built-in 3x to 6x unlock works out of the box (#101).
+With mfg_unlocker = auto, the launcher sets LARP_MFG_UNLOCKER=1 at 3x to 6x.
+larp.exe also turns on its built-in unlocker when the variable is unset so a
+switch from 2x to 3x or 4x in F10 needs no restart and no extra file.
+mfg_unlocker = off turns it off. On RTX 50, auto does not load an unlocker DLL
+found on disk because Blackwell runs up to 6x natively.
 
-Launcher settings
------------------
-Upgrades back up your settings and keep your F10 options, Diagnostics
-variables, and HDR calibration. Use Reset all to restore defaults.
-This monitor changes resolution for the current session. Use Borderless
-fullscreen to launch borderless.
+For an external MFG Unlocker, install Streamline from Setup, choose DLSS as
+the frame generator and choose 3x or 4x on the Game tab. Restart to load the
+unlocker. On RTX 20/30, only an automatic generator can fall back to MVFG at
+3x through 6x in the absence of an unlocker. An explicit DLSS choice stays
+selected even if the runtime cannot produce the requested multiplier.
 
-Game > Effects includes Depth of field and Screen vignette switches.
-The vignette switch works in SDR and HDR. Diagnostics includes a
-Driver & XMP/EXPO check. Windows keeps the display and system awake while
-a title runs.
+Notes
+-----
+- The launcher selects bin\larp-znver5.exe on AMD Zen 5 and bin\larp.exe
+  on other supported x86-64-v3 CPUs. Override with `LARP_CPU_VARIANT` in
+  `env.ini`.
+- Optional plugins (`.dll` / `.asi`) can be placed in `mods\` or `bin\mods\`.
+- Optional external MFG Unlocker DLLs are searched in `bin\mfg\`, `mfg\` and
+  `%LOCALAPPDATA%\larp\{mfg,mfg-unlocker}\`.
+- Shader cache is stored in `%LOCALAPPDATA%\larp-epoch3-frontier\cache-v06\`
+  (shared across installs) or in this install's own `cache-v06\` when that
+  folder cannot be written or a pack is still moving out of it.
+- Experimental ray tracing is opt-in and off by default (including recommended
+  top-end PC settings) so interior mirrors do not over-brighten.
+- Native HDR is opt-in via the Display tab (`hdr = on`). Auto-updates are
+  disabled. Custom switches can be added as `LARP_KEY=VALUE` in `env.ini`.
 
-The first launch populates cache-w5-experimental with shaders. See
-BUILD.txt for build details and SHA256SUMS.txt for file checksums.
+Integrity and credits
+---------------------
+BUILD.txt identifies the build. SHA256SUMS.txt lists the packaged file hashes.
+See LICENSE and THIRD-PARTY.txt for licensing and credits.
 
-Source and licenses
--------------------
-https://github.com/larp-more-better/larp-more-better/releases/download/v0.5.1/larp-more-better-v0.5.1-source-09feacd.zip
-See THIRD-PARTY.txt and THIRD-PARTY.md for upstream and runtime license notices.
+Corresponding source
+https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-ea948d4.zip

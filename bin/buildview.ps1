@@ -3,9 +3,11 @@
 # on its own every 8 s; up to 50, shuffled, only those that fill the view). Along the bottom, the build's
 # progress, read from the file launch.ps1 and larp write
 # (LARP_PRECOMPILE_PROGRESS: what, done, total, rate, seconds left, ended; "check" while larp looks, "game"
-# when the game starts). The pictures, in order: any user-supplied backdrops in bin\wizard\wallpapers,
-# then the user's F11 screenshots, or an original procedurally drawn cover (New-CtaCover) when none
-# are present. None of any title's artwork is shipped.
+# when the game starts). The pictures, in order: the launcher cover (bin\wizard\cover-cta.png if the
+# player put one there, else an original drawn here), a title cover (bin\wizard\cover-title.jpg, else
+# a titled card), one
+# picture from each folder of bin\wizard\wallpapers (the cut nearest the view's shape),
+# then the player's F11 screenshots. None of the game's art is shipped: only what the player put there.
 # The same folder, and the F11 screenshots, skin the setup pages (New-WizardBackdrop).
 
 if (-not $Theme) {
@@ -73,7 +75,7 @@ function New-CtaCover([int]$w, [int]$h) {
     # The title, stacked, with a soft glow.
     $title = New-BuildFont ([single]($w * 0.2)) 'Bold' -Pixels
     $fmt = New-Object System.Drawing.StringFormat; $fmt.Alignment = 'Center'
-    $words = @('LARP', 'MORE', 'BETTER')
+    $words = @('LARP', 'DUSK', 'RUNTIME')
     $ty = [int]($h * 0.07)
     foreach ($word in $words) {
         foreach ($o in 4, 2) {
@@ -85,14 +87,14 @@ function New-CtaCover([int]$w, [int]$h) {
         $ty += [int]($title.Height * 0.86)
     }
     $small = New-BuildFont ([single]($w * 0.06)) -Pixels
-    $g.DrawString('XBOX SERIES RUNTIME', $small, (New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(230, 255, 200, 150))), (New-Object System.Drawing.RectangleF(0, ($h - $small.Height * 1.8), $w, $small.Height)), $fmt)
+    $g.DrawString('XBOX SERIES · D3D12', $small, (New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(230, 255, 200, 150))), (New-Object System.Drawing.RectangleF(0, ($h - $small.Height * 1.8), $w, $small.Height)), $fmt)
     $g.Dispose()
     $bmp
 }
 
-# Optional user-supplied cover image in bin\wizard; else a fallback titled card.
+# Optional user-supplied title cover in bin\wizard; else a neutral titled card.
 function Get-TitleCover([int]$w, [int]$h) {
-    foreach ($n in 'cover.jpg', 'cover.png', 'cover.jpeg', 'cover.webp') {
+    foreach ($n in 'cover-title.jpg', 'cover-title.png', 'cover-title.jpeg', 'cover-title.webp') {
         $f = Join-Path $PSScriptRoot "wizard\$n"
         if (Test-Path -LiteralPath $f) { return $f }
     }
@@ -105,9 +107,9 @@ function New-TitleCard([int]$w, [int]$h) {
     $g.Clear($Theme.Field)
     $fmt = New-Object System.Drawing.StringFormat; $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
     $big = New-BuildFont ([single]($w * 0.12)) -Pixels
-    $g.DrawString("LARP-MORE-BETTER", $big, (New-Object System.Drawing.SolidBrush($Theme.Text)), (New-Object System.Drawing.RectangleF(0, 0, $w, ($h * 0.8))), $fmt)
+    $g.DrawString("XBOX SERIES`nRUNTIME", $big, (New-Object System.Drawing.SolidBrush($Theme.Text)), (New-Object System.Drawing.RectangleF(0, 0, $w, ($h * 0.8))), $fmt)
     $note = New-Object System.Drawing.Font('Segoe UI', [single]([Math]::Max(10, $w * 0.04)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-    $g.DrawString("Your cover here:`nbin\wizard\cover.jpg", $note, (New-Object System.Drawing.SolidBrush($Theme.Muted)), (New-Object System.Drawing.RectangleF(0, ($h * 0.72), $w, ($h * 0.2))), $fmt)
+    $g.DrawString("Your cover here:`nbin\wizard\cover-title.jpg", $note, (New-Object System.Drawing.SolidBrush($Theme.Muted)), (New-Object System.Drawing.RectangleF(0, ($h * 0.72), $w, ($h * 0.2))), $fmt)
     $g.Dispose()
     $bmp
 }
@@ -181,7 +183,7 @@ function Get-BuildSlides([int]$w, [int]$h) {
     # (Shuffled by position: piping the pairs through Get-Random unrolled them into loose strings.)
     if ($pool.Count) { foreach ($i in @(0..($pool.Count - 1) | Get-Random -Count ([Math]::Min(50, $pool.Count)))) { $slides.Add($pool[$i]) } }
     # Nothing that fits: our own picture, so the view still has one.
-    if (-not $slides.Count) { $slides.Add(@((New-CtaCover 600 840), 'larp-more-better')) }
+    if (-not $slides.Count) { $slides.Add(@((New-CtaCover 600 840), 'larp')) }
     , $slides
 }
 
@@ -348,7 +350,7 @@ function Close-BuildView {
     $script:bv = @{}
 }
 
-# ---- The setup pages' backdrop: a random user-supplied image (bin\wizard\wallpapers or screenshots), cropped to
+# ---- The setup pages' backdrop: a random one of the player's artwork (bin\wizard\wallpapers), cropped to
 # the page, darkened so the text stays readable, darker still on the left where the questions are. A new
 # pick at each page; $null without the folder (the page keeps its plain colour).
 $script:wallFolders = $null

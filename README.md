@@ -1,58 +1,41 @@
-# larp-more-better
+# larp-more-better v0.6.0
 
-A general-purpose **Windows x64 compatibility and translation runtime for Xbox Series (GDK) executables**.
+General-purpose Windows x64 compatibility and translation runtime for Xbox Series (GDK) titles.
 
-[Releases](https://github.com/larp-more-better/larp-more-better/releases) | [License (GPL-3.0-or-later)](LICENSE) | [Third-Party Notices](THIRD-PARTY.md)
+[Download for Windows x64](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-universal.zip) | [Release notes](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.6.0) | [GPL-3.0 corresponding source](https://github.com/larp-more-better/larp-more-better/releases/download/v0.6.0/larp-more-better-v0.6.0-source-ea948d4.zip)
 
-**No game or proprietary title files are included in this repository or its release packages.** You must supply your own Xbox Series (GDK) executable.
+> **No proprietary title files or copyrighted game assets are included.** You must supply your own legally owned Xbox Series (GDK) title directory.
 
-This build targets Windows x64 users with ray-tracing stability improvements on AMD and NVIDIA GPUs, reduced GPU and system memory usage across 6–8 GB GPUs and 16 GB PCs, and built-in console and PC graphics quality profiles.
+## Upgrading from v0.5.x
 
-> [!WARNING]
-> **Reflex 2 Frame Warp is very experimental.** Leave this off unless testing; it can cause stutter, visual artifacts, or crashes, and changes frame-generation settings when enabled.
+**v0.6.0 uses a new shader cache.** Extract it into a fresh folder and copy your `data\` saves, `game-dir.txt`, `options.ini`, `bindings.ini` and `env.ini` from the old install. Skip `cache-w5-experimental\`. Its shader files are incompatible.
 
-> [!WARNING]
-> **DLSS 5 neural rendering is extremely experimental.** It is intended for testing only and can cause visual artifacts, stuttering, or crashes.
+The Universal package ships zero `.dxil` replacement files and no `bin\shader-replace\` folder. Every shader translates natively at runtime. The first launch builds `cache-v06` in `%LOCALAPPDATA%\larp-epoch3-frontier\cache-v06\` or in the install folder under `<install>\cache-v06\`. The parallel precompiler saves shader data to four packfiles named `shaders.data`, `shaders.index`, `blobs.data` and `blobs.index`. After checking your saves and settings, you can use **Help & Tools** in Desktop Launcher to remove the old shader cache.
 
-> [!TIP]
-> **Graphics quality profile recommendation:** `ps5-pro.cmd` (balanced high-fidelity console profile) provides the best balance of visual fidelity and performance right now. `high-end-pc.cmd` pushes higher global illumination and streaming budgets that may exhibit artifacts on some setups.
+## First install
 
-> [!IMPORTANT]
-> **Up-to-Date NVIDIA Drivers Required.** If you use an NVIDIA GPU, install a current driver before running this build. Outdated drivers can cause crashes, DLSS or Frame Generation errors, or visual artifacts.
+Extract into a new folder and open `larp-launcher.exe`. Select your legally owned Xbox Series (GDK) title directory (containing `MicrosoftGame.config` or the title executable). Choose **PS5 Pro** (or another hardware profile) and click **Play**. PS5 Pro starts at your monitor's native resolution with uncapped FPS and DLSS Ray Reconstruction on Balanced. Press **F10** for the live-only Quick Side Panel or **Shift+F10** for the Classic Menu. Press **Ctrl+F12** in-game to save a privacy-scrubbed local bug repro bundle. **Performance > Memory mode** offers **Auto** and **Low RAM**. You can also configure and launch with `launcher.cmd`.
 
-## Getting started
+## What's new
 
-1. Extract the release archive into a clean folder.
-2. Run `launcher.cmd` to open the setup wizard and select your user-supplied Xbox Series (GDK) executable (or its folder), choose a graphics quality profile, and optionally import existing local saves.
-3. After setup, launch via `launcher.cmd` or run one of the direct graphics quality profile shortcuts:
-   - `ps5-pro.cmd` — balanced high-fidelity ray-tracing profile (12–16 GB+ GPUs)
-   - `series-x.cmd` — Series X quality profile (12 GB+ GPUs)
-   - `series-s.cmd` — Series S quality profile (8 GB GPUs)
-   - `high-end-pc.cmd` — high-end PC graphics profile (16 GB+ GPUs)
+- **Native shader translation and memory.** Zero bundled `.dxil` files are required. Four precompile workers can each run four compiler threads. Shaders use a compact cache pack and lower memory overhead, saving roughly 1.2 GB of VRAM in testing. 8 GB and 10 GB GPUs move from a 2,880 MiB streaming cap up to 4,000 MiB (keeping Series S at its full 3,977 MiB native pool) with the WDDM spill guard active across 7 to 17 GiB cards to prevent late textures and shadow dropouts. Low-memory tuning adjusts automatically on supported systems.
+- **Mirrors and portal reflections.** Fixed black planar and interior mirrors by restoring shader constant bindings across split lighting passes and guarding missing reflection inputs (#22). Experimental ray tracing stays strictly opt-in and off by default even in recommended top-end PC settings so interior mirrors do not over-brighten.
+- **Intel hybrid CPUs and pacing.** Switched Intel hybrid CPUs to free core placement (`LARP_CORES=free`) by default to improve frame pacing and keep vertex skinning clean. Set `LARP_CORES=tiers` to opt into three-tier placement. Particle and visibility shader fixes also resolve stretched geometry artifacts (#67, #88).
+- **Graphics and stability.** Runtime now rides out WDDM driver paging stalls with bounded watchdog heartbeats and immediate spill trims. It logs readable corrupted-archive errors on resource fixup misses and safely returns empty instead of trapping on title pool exhaustion. Late-paging textures recover by retrying bindless descriptor publication and invalidating staged SRVs. DLAA texture mip-bias is capped no sharper than Quality to prevent dirty/shimmering textures at ultrawide and native resolutions (#46). DLSS Frame Generation receives accurate HDR10 color metadata. Ray Reconstruction uses separate configuration state from Super Resolution with improved hit-distance inputs. Fixed submerged-volume and terrain column flicker (#90) and missing directional sun shadows in four-way lighting (#125). Bounded texture paging waits under heavy VRAM pressure (#120, #128) and deferred WDDM spill trimming to fix a mip-drain deadlock (#128, #130). Whole-refresh VSync pacing supports 30 FPS at 60 Hz (#133). Fixed half-resolution UI draws (#122) and 16-bit typed shader buffer reads (#100).
+- **Desktop Launcher and ultrawide.** Added native `5120x2160` ultrawide support across Desktop Launcher, F10, settings, HUD staging and cutscene letterbox removal (#124). Hover feedback is immediate, settings include plain-language descriptions and **Niche Options** is searchable. The PS5 Pro setting previously labeled **Ray tracing Off** now reads **RT denoiser tuning** with **Default (stock)** selected. Monitor-native and uncapped preset defaults remain editable in F10 (#45, #124). Built-in RTX 40 unlock enables 3x to 6x DLSS Multi Frame Generation by default (#101). MFG Unlocker detects `bin\winmm.dll` and preserves selected 3x through 6x modes. XeSS Frame Generation controls appear when the required Intel libraries are installed (#127). Multi-adapter systems query Streamline on the high-performance GPU with kernel HAGS detection (#112). A Windows Developer Mode notice surfaces when frame generation is enabled.
+- **Input, bug bundles and compatibility.** Press **Ctrl+F12** in-game to write a local privacy-scrubbed bug repro bundle (screenshot, location, latest committed save with companion saves, configs and logs). Mixed input defaults to on. Button icons follow keyboard, Xbox or PlayStation input live (#66). PlayStation controllers keep slots and resume after reconnects (#83). USB DualSense plays Pad-group sounds through its speaker (#132). Vehicle actions bound to the handbrake key work at the wheel (#114). TrueKeys detection has a bounded startup window (#117), F10 reliably disables mouse and keyboard passthrough (#86) and digital-only gamepads support partial trigger pressure (#79). Added vehicle pedal binding aliases (#77), fixed input profile fallback (#95) and improved save discovery and one-pass import from legacy external installations (#113). The plugin loader skips macOS `._*` sidecar files.
 
-A shortcut applies its graphics profile on the first launch, when you switch profiles, or when the profile file changes. Your saved resolution and borderless choices are preserved, and in-game `F10` menu changes carry over across repeat launches of the same profile.
+## Graphics and launcher settings
 
-The launcher automatically selects `bin\larp-znver5.exe` on AMD Zen 5 CPUs and `bin\larp.exe` on other supported x86-64-v3 CPUs. Set `LARP_CPU_VARIANT = x86-64-v3` or `LARP_CPU_VARIANT = znver5` in `env.ini` to override CPU variant selection manually.
+- **NVIDIA drivers.** Use a current driver. Older versions can cause crashes, DLSS or Frame Generation errors and visual artifacts.
+- **Reflex 2 Frame Warp** is experimental and off by default. To test it on supported hardware, choose DLSS Frame Generation at 3x or 4x, enable Reflex 2 Frame Warp on the NVIDIA tab and restart. It can cause stutters, visual artifacts or crashes.
+- **DLSS 5** is experimental and can cause visual artifacts, stutters or crashes.
+- **Experimental ray tracing** is opt-in and off by default (including in recommended top-end PC settings) because it can over-brighten some interior mirrors.
 
-## Graphics and frame generation
+Preset shortcuts apply their preset on first launch, when you switch presets or when the preset file changes. Repeat launches with the same preset preserve your F10 edits.
 
-- **Reflex 2 Frame Warp** is off by default. On supported NVIDIA hardware, select **DLSS** as the frame generator, pick **3x** or **4x**, enable **Reflex 2 Frame Warp** on the NVIDIA tab, and restart (or set `frame_warp = on` in `options.ini`).
-- **Skodar** stays on real frames whenever a valid camera is unavailable and resets its frame-generation history when the camera returns or rendering/output extents change. Setup checks for the Streamline libraries Skodar requires.
-- The default frame cap is 60 FPS and the desired frame rate is 30 FPS (adjustable in `F10`). The `high-end-pc.cmd` profile uses Medium sun shadows, disables variable rate shading, and keeps `sync_interval = 2`.
-- **Game > Effects** provides toggles for **Depth of field** and **Screen vignette** (both SDR and HDR).
-
-## Launcher settings
-
-- On an in-place upgrade, the launcher backs up existing configuration and preserves your title settings, `options.ini`, `env.ini` diagnostics variables, and HDR calibration. **Reset all** restores defaults after confirmation.
-- Launching preserves explicit `default` values saved in your presets and fills in missing frame cap, desired frame rate, and upscaler mode entries.
-- **Display > Output resolution from > This monitor** uses the active monitor's native pixels for the current session while keeping your saved `F10` resolution intact. Enable **Borderless fullscreen** on the Display tab to launch borderless.
-- **Diagnostics > Driver & XMP/EXPO check** is enabled by default to flag outdated GPU drivers or memory running below rated speed. Set `system_checks = off` in `options.ini` to disable these checks.
-- Windows display and system sleep are suppressed while a title is running and restored on exit.
-- NVIDIA profile setup checks shader-heap configuration in both application and base profiles and writes selected driver options from the NVIDIA tab.
-- This build stores compiled shaders in `cache-w5-experimental`, populated on first launch. `env.ini` overrides the runtime defaults documented in [BUILD.txt](BUILD.txt).
+The launcher selects `bin\larp-znver5.exe` on AMD Zen 5 and `bin\larp.exe` on other supported x86-64-v3 CPUs. To select a binary manually, set `LARP_CPU_VARIANT = znver5` or `LARP_CPU_VARIANT = x86-64-v3` in `env.ini`.
 
 ## Integrity and credits
 
-This package includes source-compiled shader translation replacements and the 92-entry shader tuning table. File checksums are listed in [SHA256SUMS.txt](SHA256SUMS.txt).
-
-This project builds on prior GPL-3.0-or-later Xbox Series compatibility-layer, shader-translator, and launcher open-source works and community contributors. See [THIRD-PARTY.md](THIRD-PARTY.md) and [THIRD-PARTY.txt](THIRD-PARTY.txt) for third-party SDK and open-source license notices. Engine and launcher source code is licensed under `GPL-3.0-or-later`; see [LICENSE](LICENSE).
+[BUILD.txt](BUILD.txt) records the build details. [SHA256SUMS.txt](SHA256SUMS.txt) lists the packaged file hashes. The engine source is GPL-3.0-or-later. See [LICENSE](LICENSE), [LICENSE.txt](LICENSE.txt), [THIRD-PARTY.md](THIRD-PARTY.md), [THIRD-PARTY.txt](THIRD-PARTY.txt) and [THIRD-PARTY-launcher.txt](THIRD-PARTY-launcher.txt) for licenses and credits.

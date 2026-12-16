@@ -61,6 +61,20 @@ function Read-GameSettingsFile([string]$path) {
     , $rows
 }
 
+# The game uses the last value and permits trailing comments in settings.ini.
+function Get-GameSettingValue($rows, [string]$key) {
+    $row = $rows | Where-Object Key -eq $key | Select-Object -Last 1
+    if ($row) { ($row.Value -replace '[;#].*$', '').Trim() }
+}
+
+function Test-FrameGenerationEnabled([string]$Multiplier, [string]$XessMultiplier = '') {
+    $Multiplier.Trim() -match '^[2-6]x$' -or $XessMultiplier.Trim() -match '^[2-4]x?$'
+}
+
+function Get-DefaultRrMode([string]$upscaler, [string]$mode) {
+    if ($upscaler -eq 'dlss-rr' -and $mode -in '', 'default') { 'balanced' }
+}
+
 $script:GameSettingsLocksHeld = @{}
 function Get-GameSettingsLockKey([string]$path) {
     $norm = [IO.Path]::GetFullPath($path).TrimEnd('\', '/').ToLowerInvariant()
@@ -101,10 +115,15 @@ public static class FrontierPosixLock {
     }
 }
 function Invoke-WithGameSettingsLock([string]$path, [scriptblock]$action, [int]$TimeoutMs = 15000) {
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
     $key = Get-GameSettingsLockKey $path
     if ($script:GameSettingsLocksHeld.ContainsKey($key)) { return (& $action) }
-    $dir = Split-Path -Parent $path
-    New-Item -ItemType Directory -Force $dir | Out-Null
+    # First-run edits and preset launches can reach the lock before the title has made its data folder.
+    try {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+    } catch {
+        Write-Error -ErrorRecord $_
+    }
     $lockFile = "$path.lock"
     $onLinux = [bool](Get-Variable IsLinux -ValueOnly -ErrorAction SilentlyContinue)
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -159,12 +178,10 @@ function Get-ProfileMarker([string]$path) {
 }
 function Update-GameSettingsFile([string]$path, [scriptblock]$change) {
     return (Invoke-WithGameSettingsLock $path {
-        $dir = Split-Path -Parent $path
         $nonce = "{0}-{1}" -f $PID, ([Guid]::NewGuid().ToString('N').Substring(0, 12))
         $staged = "$path.$nonce.staged-tmp"
         $backup = "$path.$nonce.replace-bak"
         try {
-            New-Item -ItemType Directory -Force $dir | Out-Null
             if (Test-Path -LiteralPath $path) { [IO.File]::Copy($path, $staged, $true) }
             $res = & $change $staged
             if ($res -eq $false) { return $false }
@@ -206,10 +223,9 @@ function Write-GameSettingsStaged([string]$path, $values, [string]$ProfileMarker
     if ($reconstructed -and $origMarkerLine) { $lines.Insert(0, $origMarkerLine) }
     $rowsChanged = (-not $existed) -and ($lines.Count -gt 0)
     $formatChanged = $reconstructed
-    # Made from the template (the game has not run): at 60 frames a second, as the game's first start
-    # with the launcher always was (launch.ps1), unless asked otherwise here.
+    # A new file starts without a game frame-rate cap unless the caller supplies one.
     if (-not $existed -and -not $values.Contains('frame_rate')) {
-        $withRate = [ordered]@{ frame_rate = '60' }
+        $withRate = [ordered]@{ frame_rate = 'unlimited' }
         foreach ($k in $values.Keys) { $withRate[$k] = $values[$k] }
         $values = $withRate
     }
@@ -264,7 +280,6 @@ function Write-GameSettingsStaged([string]$path, $values, [string]$ProfileMarker
         $lines = $filtered
     }
     if (-not $changed) { return [pscustomobject]@{ Changed = $false; RowsChanged = $false } }
-    New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
     [IO.File]::WriteAllLines($path, $lines)
     [pscustomobject]@{ Changed = $true; RowsChanged = $rowsChanged }
 }
@@ -281,7 +296,7 @@ function Write-GameSettings([string]$path, $values, [string]$ProfileMarker = '',
 }
 
 # Seed missing rows under the same lock as the staged write. Keep explicit values and comments.
-function Seed-GameSettings([string]$path, $values, [switch]$MigrateBorderless, [switch]$ReplaceDefaults) {
+function Seed-GameSettings([string]$path, $values, [switch]$MigrateBorderless, [string[]]$ReplaceDefaultKeys = @(), [switch]$SeedRrMode, [string]$RrUpscalerOverride = '') {
     [void](Update-GameSettingsFile $path {
         param($staged)
         $present = @{}
@@ -290,9 +305,15 @@ function Seed-GameSettings([string]$path, $values, [switch]$MigrateBorderless, [
         }
         $missing = [ordered]@{}
         foreach ($key in $values.Keys) {
-            if (-not $present.ContainsKey($key) -or ($present[$key] -eq 'default' -and ($ReplaceDefaults -or ($MigrateBorderless -and $key -eq 'borderless')))) {
+            if (-not $present.ContainsKey($key) -or ($key -in $ReplaceDefaultKeys -and $present[$key] -in '', 'default') -or
+                ($MigrateBorderless -and $key -eq 'borderless' -and $present[$key] -eq 'default')) {
                 $missing[$key] = $values[$key]
             }
+        }
+        if ($SeedRrMode) {
+            $upscaler = if ($RrUpscalerOverride) { $RrUpscalerOverride } else { $present['upscaler'] }
+            $rrDefault = Get-DefaultRrMode $upscaler $present['rr_mode']
+            if ($rrDefault) { $missing['rr_mode'] = $rrDefault }
         }
         if (-not $missing.Count) { return $false }
         Write-GameSettingsStaged $staged $missing -PreserveLayout
@@ -309,9 +330,8 @@ function Apply-ProfileGameSettings([string]$path, $values, [string]$ProfileMarke
         $toWrite = [ordered]@{}
         foreach ($key in $values.Keys) { $toWrite[$key] = $values[$key] }
         $rows = Read-GameSettingsFile $staged
-        foreach ($key in 'resolution', 'borderless') {
-            $row = $rows | Where-Object Key -eq $key | Select-Object -Last 1
-            $value = if ($row) { ($row.Value -replace '[;#].*$', '').Trim() }
+        foreach ($key in 'resolution', 'borderless', 'rr_mode') {
+            $value = Get-GameSettingValue $rows $key
             if ($value -and $value -ne 'default') { $toWrite.Remove($key) }
         }
         Write-GameSettingsStaged $staged $toWrite -ProfileMarker $ProfileMarker -PreserveLayout
@@ -368,7 +388,7 @@ function Move-OptionsToGame([string]$optionsIni, [string]$gameIni) {
     }
     if ($moved.Count -gt 0) {
         # An explicit legacy borderless setting also fills a template's unset display choice.
-        Seed-GameSettings $gameIni $toGame -MigrateBorderless
+        Seed-GameSettings $gameIni $toGame -MigrateBorderless -ReplaceDefaultKeys @('resolution')
         [IO.File]::WriteAllLines($optionsIni, $lines)
     }
     $moved

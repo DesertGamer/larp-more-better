@@ -1,6 +1,6 @@
 ﻿# The setup steps, shared by the launcher's Setup tab (launcher.ps1) and configure.cmd (configure.ps1):
 #
-#   Set-GameDir        names the user-supplied Xbox Series (GDK) executable or its folder in game-dir.txt
+#   Set-GameDir        names the game's folder (the one holding MicrosoftGame.config and the title executable) in game-dir.txt
 #   Get-Streamline     NVIDIA's Streamline SDK into bin\streamline (DLSS frame generation through Streamline).
 #                      Release packages ship it; this downloads it from NVIDIA's GitHub releases (signature
 #                      checked) where it is missing (a package made without the runtime DLLs)
@@ -32,37 +32,76 @@ function Join-AnyPath([string]$Dir, [string]$Rel) {
     try { return [IO.Path]::Combine($Dir, $Rel) } catch { return $null }
 }
 
-function Resolve-TitleExe([string]$Path) {
-    if (-not $Path) { return $null }
-    $Path = $Path.Trim().Trim('"')
-    if (-not $Path) { return $null }
-    $root = try { [IO.Path]::GetPathRoot($Path) } catch { '' }
-    if ($root -and -not (Test-Path -LiteralPath $root -ErrorAction SilentlyContinue)) { return $null }
-    if (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction SilentlyContinue) {
-        if ([IO.Path]::GetExtension($Path) -ieq '.exe') { return $Path }
-        return $null
+function Get-EnvIniValue([string]$Path, [string]$Name) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return '' }
+    $val = ''
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $t = ($line -split '#', 2)[0].Trim()
+        if ($t -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+            if ($Matches[1] -ieq $Name) { $val = $Matches[2].Trim() }
+        }
     }
-    if (-not (Test-Path -LiteralPath $Path -PathType Container -ErrorAction SilentlyContinue)) { return $null }
-    $manifest = Join-AnyPath $Path 'MicrosoftGame.config'
+    return $val
+}
+
+# Follow the native MFG loader's search order. An explicit DLL replaces the search.
+function Find-MfgUnlockerDll([string]$BinPath, [string]$ExplicitDll = '') {
+    if ($ExplicitDll) {
+        if (Test-Path -LiteralPath $ExplicitDll -PathType Leaf) { return $ExplicitDll }
+        return
+    }
+    $dirs = @((Join-Path $BinPath 'mfg'), (Join-Path (Split-Path -Parent $BinPath) 'mfg'))
+    if ($env:LOCALAPPDATA) {
+        foreach ($app in 'larp') {
+            $base = Join-Path $env:LOCALAPPDATA $app
+            $dirs += (Join-Path $base 'mfg'), (Join-Path $base 'mfg-unlocker')
+        }
+    }
+    foreach ($dir in $dirs) {
+        foreach ($name in 'winmm.dll', 'MFGUnlocker.dll') {
+            $dll = Join-Path $dir $name
+            if (Test-Path -LiteralPath $dll -PathType Leaf) { return $dll }
+        }
+    }
+    $beside = Join-Path $BinPath 'winmm.dll'
+    if (Test-Path -LiteralPath $beside -PathType Leaf) { $beside }
+}
+function Test-MfgUnlockerDll([string]$BinPath) {
+    [bool](Find-MfgUnlockerDll $BinPath)
+}
+
+# Only the selected candidate can compete with the exe-side proxy, which another DLL can pull in early.
+function Get-MfgUnlockerConflict([string]$BinPath, [string]$SelectedDll) {
+    if (-not $SelectedDll) { return }
+    $beside = Join-Path $BinPath 'winmm.dll'
+    $proxy = Get-Item -LiteralPath $beside -ErrorAction SilentlyContinue
+    if (-not $proxy -or $proxy.PSIsContainer) { return }
+    $selected = Get-Item -LiteralPath $SelectedDll -ErrorAction SilentlyContinue
+    if ($selected -and -not $selected.PSIsContainer -and $selected.FullName -ine $proxy.FullName) {
+        "MFG Unlocker: $SelectedDll and $beside are both installed. Keep one proxy path to avoid loading two DLLs."
+    }
+}
+function Find-TitleExe([string]$Dir) {
+    if (-not $Dir) { return $null }
+    $Dir = $Dir.Trim().Trim('"')
+    $manifest = Join-AnyPath $Dir 'MicrosoftGame.config'
     if ($manifest -and (Test-Path -LiteralPath $manifest -PathType Leaf -ErrorAction SilentlyContinue)) {
         try {
-            $xml = Get-Content -LiteralPath $manifest -Raw -ErrorAction Stop
-            foreach ($m in [regex]::Matches($xml, '<Executable\b[^>]*\bName\s*=\s*"([^"]+\.exe)"', [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
-                $cand = Join-AnyPath $Path $m.Groups[1].Value
-                if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf -ErrorAction SilentlyContinue)) { return $cand }
+            $xml = [xml](Get-Content -LiteralPath $manifest -Raw)
+            $exes = @($xml.SelectNodes('//Executable') | ForEach-Object { $_.GetAttribute('Name') } | Where-Object { $_ })
+            foreach ($name in $exes) {
+                $p = Join-AnyPath $Dir $name
+                if ($p -and (Test-Path -LiteralPath $p -PathType Leaf -ErrorAction SilentlyContinue)) { return $p }
             }
         } catch { }
     }
-    $exes = @(Get-ChildItem -LiteralPath $Path -Filter '*.exe' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notmatch '^(larp|unins|vc_redist|vcredist|setup|dxsetup|crash)' } |
-        Sort-Object Length -Descending)
-    if ($exes.Count -gt 0) { return $exes[0].FullName }
+    $first = Get-ChildItem -LiteralPath $Dir -Filter '*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($first) { return $first.FullName }
     return $null
 }
 
 function Get-TitleId([string]$RootDir = $SetupRoot, [string]$GameDir = '') {
     if (-not $GameDir) { $GameDir = Get-GameDir }
-    if ($GameDir -and (Test-Path -LiteralPath $GameDir -PathType Leaf -ErrorAction SilentlyContinue)) { $GameDir = Split-Path -Parent $GameDir }
     if ($GameDir) {
         $manifest = Join-AnyPath $GameDir 'MicrosoftGame.config'
         if ($manifest -and (Test-Path -LiteralPath $manifest -PathType Leaf -ErrorAction SilentlyContinue)) {
@@ -84,7 +123,13 @@ function Get-TitleId([string]$RootDir = $SetupRoot, [string]$GameDir = '') {
 }
 
 function Test-GameDir([string]$Dir) {
-    return [bool](Resolve-TitleExe $Dir)
+    if (-not $Dir) { return $false }
+    $Dir = $Dir.Trim().Trim('"')
+    $manifest = Join-AnyPath $Dir 'MicrosoftGame.config'
+    if ($manifest -and (Test-Path -LiteralPath $manifest -PathType Leaf -ErrorAction SilentlyContinue)) {
+        return [bool](Find-TitleExe $Dir)
+    }
+    return $false
 }
 
 function Get-GameDir {
@@ -93,15 +138,17 @@ function Get-GameDir {
     $d = (Get-Content -LiteralPath $file -TotalCount 1)
     if (-not $d) { return $null }
     $d = $d.Trim().Trim('"')
-    # A path on a drive this PC does not have (removed, or game-dir.txt copied from another PC) counts as none,
-    # so the launcher asks for the executable again instead of stopping on "Cannot find drive".
+    # A folder on a drive this PC does not have (removed, or game-dir.txt copied from another PC) counts as none,
+    # so the launcher asks for the folder again instead of stopping on "Cannot find drive".
     $root = try { [IO.Path]::GetPathRoot($d) } catch { '' }
     if (-not $root -or -not (Test-Path -LiteralPath $root -ErrorAction SilentlyContinue)) { return $null }
     return $d
 }
 
-# Previously configured or colocated Xbox Series (GDK) title paths: the one game-dir.txt names,
-# any sibling track's game-dir.txt, or a parent folder containing a MicrosoftGame.config manifest.
+# The game's folders found on this PC (each holds MicrosoftGame.config and the title executable), the likeliest first: the one
+# game-dir.txt names, the other installs' (tracks), the folder this install sits in or above, Steam's
+# libraries, and the usual places on every fixed drive. Used by the launcher's game folder (Setup tab,
+# wizard) and by the question of where to install larp (tracks.ps1), so both find the same game.
 function Find-GameDirs {
     $tries = [System.Collections.Generic.List[string]]::new()
     $add = { param($d) if ($d) { $tries.Add(([string]$d).Trim().Trim('"')) } }
@@ -113,14 +160,16 @@ function Find-GameDirs {
             if ($f -and (Test-Path -LiteralPath $f -ErrorAction SilentlyContinue)) { & $add ([string](Get-Content -LiteralPath $f -TotalCount 1)) }
         }
     }
-    # An install placed inside or beside a GDK title folder containing MicrosoftGame.config.
+    # An install inside or beside a title folder.
     $up = $SetupRoot
-    for ($i = 0; $i -lt 3 -and $up; $i++) {
-        $up = Split-Path -Parent $up
-        if (-not $up) { break }
-        foreach ($cand in @($up, (Join-AnyPath $up 'game'))) {
-            $cfg = Join-AnyPath $cand 'MicrosoftGame.config'
-            if ($cfg -and (Test-Path -LiteralPath $cfg -PathType Leaf -ErrorAction SilentlyContinue)) { & $add $cand }
+    for ($i = 0; $i -lt 3 -and $up; $i++) { $up = Split-Path -Parent $up; if ($up) { & $add $up; & $add (Join-AnyPath $up 'game') } }
+    # Scan standard XboxGames Content folders on fixed drives if present.
+    foreach ($drive in [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
+        $xbox = Join-AnyPath $drive.RootDirectory.FullName 'XboxGames'
+        if ($xbox -and (Test-Path -LiteralPath $xbox -PathType Container -ErrorAction SilentlyContinue)) {
+            foreach ($d in Get-ChildItem -LiteralPath $xbox -Directory -ErrorAction SilentlyContinue) {
+                & $add (Join-AnyPath $d.FullName 'Content')
+            }
         }
     }
     $seen = @{}
@@ -133,24 +182,25 @@ function Find-GameDirs {
     }
 }
 
-# The likeliest configured title path ('' if none: Find-GameDirs).
+# The likeliest game folder on this PC ('' if none: Find-GameDirs).
 function Find-GameDir { $f = @(Find-GameDirs); if ($f.Count) { $f[0] } else { '' } }
 
 function Set-GameDir([string]$Dir) {
     $Dir = $Dir.Trim().Trim('"')
     if (-not (Test-GameDir $Dir)) {
-        Write-Host "Title path: no Xbox Series (GDK) executable found at $Dir"
+        Write-Host "Title folder: no MicrosoftGame.config / title executable in $Dir"
         return $false
     }
     $Dir = (Resolve-Path -LiteralPath $Dir).Path
     $Dir | Set-Content -Encoding utf8 (Join-Path $SetupRoot 'game-dir.txt')
-    Write-Host "Title path: $Dir"
+    Write-Host "Game folder: $Dir"
     return $true
 }
 
-function Test-Streamline {
-    foreach ($name in 'streamline', 'dlss') {
-        $dir = Join-Path $SetupBin $name
+function Test-Streamline([string]$BinPath = $SetupBin, [string]$RuntimeDir = '', [string]$DlssDir = '') {
+    $dirs = if ($RuntimeDir) { @($RuntimeDir) } else { (Join-Path $BinPath 'streamline'), (Join-Path $BinPath 'dlss'), $DlssDir }
+    foreach ($dir in $dirs) {
+        if (-not $dir) { continue }
         if (-not (Test-Path -LiteralPath (Join-Path $dir 'sl.interposer.dll') -PathType Leaf)) { continue }
         foreach ($file in 'sl.common.dll', 'sl.dlss_g.dll', 'sl.reflex.dll', 'sl.pcl.dll') {
             if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { return $false }
@@ -516,8 +566,78 @@ function Set-GpuPreference([switch]$Yes, [switch]$Always) {
     return $true
 }
 
+function Get-WindowsBuildNumber {
+    try {
+        $cur = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber, CurrentBuild -ErrorAction SilentlyContinue
+        foreach ($raw in @($cur.CurrentBuildNumber, $cur.CurrentBuild)) {
+            $n = 0
+            if ($raw -and [int]::TryParse(([string]$raw).Trim(), [ref]$n) -and $n -gt 0) { return $n }
+        }
+    } catch { }
+    try { return [int][Environment]::OSVersion.Version.Build } catch { return 0 }
+}
+
+# Hardware-Accelerated GPU Scheduling status:
+# - HwSchMode = 2 => explicitly ON
+# - HwSchMode = 1 (or 0) => explicitly OFF
+# - HwSchMode absent ($null) => Windows 11 (build >= 22000) enables HAGS by default on WDDM 2.7+ drivers
+#   without always creating the registry value until the user toggles it; Windows 10 defaults to OFF.
+function Get-HagsStatus {
+    param(
+        $HwSchMode = $null,
+        [int]$OsBuild = -1
+    )
+    $mode = if ($PSBoundParameters.ContainsKey('HwSchMode')) {
+        $HwSchMode
+    } else {
+        try {
+            (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name HwSchMode -ErrorAction SilentlyContinue).HwSchMode
+        } catch { $null }
+    }
+    if ($null -ne $mode) {
+        $parsed = 0
+        if ([int]::TryParse(([string]$mode).Trim(), [ref]$parsed)) {
+            if ($parsed -eq 2) {
+                return [pscustomobject]@{ Enabled = $true; Explicit = $true; Source = 'registry'; StatusText = 'On' }
+            }
+            if ($parsed -eq 1 -or $parsed -eq 0) {
+                return [pscustomobject]@{ Enabled = $false; Explicit = $true; Source = 'registry'; StatusText = 'Off: DLSS frame generation needs it (turn on, then restart Windows)' }
+            }
+        }
+    }
+    $build = if ($OsBuild -ge 0) { $OsBuild } else { Get-WindowsBuildNumber }
+    if ($build -ge 22000) {
+        return [pscustomobject]@{ Enabled = $true; Explicit = $false; Source = 'win11-default'; StatusText = 'On (Windows 11 default)' }
+    }
+    return [pscustomobject]@{ Enabled = $false; Explicit = $false; Source = 'default'; StatusText = 'Off: DLSS frame generation needs it (turn on, then restart Windows)' }
+}
+
 function Test-Hags {
-    (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -Name HwSchMode -ErrorAction SilentlyContinue).HwSchMode -eq 2
+    param(
+        $HwSchMode = $null,
+        [int]$OsBuild = -1
+    )
+    return [bool](Get-HagsStatus @PSBoundParameters).Enabled
+}
+
+# Read the Windows setting without elevation. An unavailable registry read leaves the state unknown.
+function Get-WindowsDeveloperMode(
+    [bool]$OnWindows = ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT),
+    [scriptblock]$ReadRegistry = {
+        Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -ErrorAction Stop
+    }
+) {
+    if (-not $OnWindows) { return }
+    try { $settings = & $ReadRegistry } catch { return }
+    if ($null -ne $settings) { $settings.AllowDevelopmentWithoutDevLicense -eq 1 }
+}
+
+function Get-DeveloperModeNotice([bool]$FrameGenerationEnabled) {
+    if (-not $FrameGenerationEnabled) { return }
+    $mode = Get-WindowsDeveloperMode
+    if ($null -ne $mode -and -not $mode) {
+        'Windows Developer Mode is off. Turn it on to let larp disable D3D12 background shader work.'
+    }
 }
 
 # The NVIDIA steps of configure.cmd, asked one by one.
@@ -527,8 +647,10 @@ function Set-NvidiaFixes([switch]$Yes) {
     Write-Host "NVIDIA driver settings for $((Get-Gpus | Where-Object { $_.Name -match 'NVIDIA' } | Select-Object -First 1).Name):"
     [void](Set-ShaderHeap -Yes:$Yes -ExePath (Get-ActiveLarpExe))
     [void](Set-GpuPreference -Yes:$Yes)
-    if (Test-Hags) {
-        Write-Host 'Hardware-accelerated GPU scheduling: on'
+    $hags = Get-HagsStatus
+    if ($hags.Enabled) {
+        $suffix = if ($hags.Source -eq 'win11-default') { ' (Windows 11 default)' } else { '' }
+        Write-Host "Hardware-accelerated GPU scheduling: on$suffix"
     } else {
         Write-Host 'Hardware-accelerated GPU scheduling: OFF. DLSS frame generation needs it: Settings > System > Display >'
         Write-Host 'Graphics > Change default graphics settings, turn it on, and restart Windows.'

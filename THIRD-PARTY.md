@@ -1,15 +1,16 @@
 # Third-Party Notices & Upstream Attribution
 
-This package and repository are distributed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`; see [`LICENSE`](LICENSE) and [`LICENSE.txt`](LICENSE.txt)). Redistributable third-party runtime DLLs and SDK notices remain under their respective publishers' terms (see [`THIRD-PARTY.txt`](THIRD-PARTY.txt) and `bin/streamline/*.license.txt`).
+This package and repository are distributed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`; see [`LICENSE`](LICENSE) and [`LICENSE.txt`](LICENSE.txt)). Redistributable third-party runtime DLLs and SDK notices remain under their respective makers' terms (see [`THIRD-PARTY.txt`](THIRD-PARTY.txt) and `bin/streamline/*.license.txt`).
 
-**No game or proprietary title files are included in this repository or its release archives.** You must supply your own Xbox Series (GDK) executable.
+**No proprietary title files, game executables, or copyrighted media assets are included in this repository or its release archives.** You must supply your own legally owned Xbox Series (GDK) title files.
 
 ---
 
-## Core Runtime & Upstream Lineage (`GPL-3.0-or-later`)
+## Core Build & Open-Source Runtime Contributors (`GPL-3.0-or-later`)
 
-- **Upstream Xbox Series Compatibility Runtime & Community Contributors (`GPL-3.0-or-later`)** — Based on prior GPL-3.0-or-later Xbox Series compatibility-layer, D3D12 host runtime, HLE module, GFX10-to-DXIL shader-translator, and Windows launcher open-source works and community contributors. Incorporated GPL-3.0-or-later community contributions cover low-VRAM/low-RAM memory management (tiled alias pooling, compact texture heaps, upload caps, hybrid CPU thread placement), stale aliased render-target refresh fixes, ray-tracing and HDR tone-mapping shaders, Opus/XMA2 audio DSP improvements, DRED diagnostics, NVIDIA shader-heap profile tooling, motion-vector frame generation, native mouse/keyboard input handling, DirectStorage queue handling, and runtime stability fixes.
-- **RenoDX** (`https://github.com/clshortfuse/renodx`, `MIT`) — RenoDRT tone-mapping methodology and HDR grading conventions.
+- **larp-more-better** (`GPL-3.0-or-later`) — Windows x64 Xbox Series (GDK) compatibility and translation runtime, D3D12 host layer, GFX10-to-DXIL shader translator, Desktop Launcher scripts, and runtime optimizations.
+- **Upstream GPL-3.0-or-later Xbox Series compatibility-layer contributors** — foundational D3D12 host runtime, HLE modules, low-VRAM / low-RAM memory management, DirectStorage queue ordering, audio DSP, HDR tone-mapping pipeline, native input hooks, GDI prompt glyph rendering, shader-translator precision/water-reflection contributions, and community shader/stability fixes (including the `#90` column-partition fix by `moistman7`).
+- **RenoDX** (`clshortfuse/renodx`, `MIT`) — RenoDRT tone-mapping methodology and HDR grading conventions.
 
 ---
 
@@ -37,4 +38,5 @@ Built into `bin/larp.exe` and `bin/larp-znver5.exe` under their respective open-
 - **AMD `addrlib`** (Mesa `src/amd/addrlib`, `MIT`) — RDNA2/GFX10.3 tiled texture addressing.
 - **Valve / Mesa ACO Opcode Tables** (`MIT`) — GFX10 opcode definitions.
 - **FFmpeg `wmapro` Decoder** (`LGPL-2.1-or-later`, incorporated under `GPL-3.0-or-later`) — XMA2 audio frame decoding.
+- **x64 SEH Native-Call Guard** (`MIT`) — structured exception handling wrapper for native calls.
 - **Rust Crate Dependencies** (`mimalloc`, `iced-x86`, `zlib-rs`, `windows`/`windows-sys`, etc.) — permissive open-source licenses (`MIT` / `Apache-2.0` / `Zlib`).

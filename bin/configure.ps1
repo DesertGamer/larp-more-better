@@ -2,8 +2,8 @@
 # Streamline download and the NVIDIA driver settings (bin\setup.ps1 has the steps; the launcher's Setup
 # tab does the same). Started by configure.cmd.
 #
-#   configure.cmd                  asks for the executable or folder, then the optional steps
-#   configure.cmd -GameDir D:\Games\ExampleTitle
+#   configure.cmd                  asks for the folder, then the optional steps
+#   configure.cmd -GameDir D:\GDKTitle
 #   configure.cmd -StreamlineOnly  only the Streamline download
 #   configure.cmd -NvidiaOnly      only the NVIDIA driver settings
 #   configure.cmd -NoStreamline -NoNvidia
@@ -17,8 +17,8 @@ $ProgressPreference = 'SilentlyContinue'
 if ($StreamlineOnly) { [void](Get-Streamline); return }
 if ($NvidiaOnly) { Set-NvidiaFixes; return }
 
-if (-not $GameDir) { $GameDir = Read-Host 'Path to your Xbox Series (GDK) executable or its folder' }
-if (-not (Set-GameDir $GameDir)) { throw "no Xbox Series (GDK) executable found at $GameDir" }
+if (-not $GameDir) { $GameDir = Read-Host 'Folder of the GDK title (the one with MicrosoftGame.config)' }
+if (-not (Set-GameDir $GameDir)) { throw "no MicrosoftGame.config / title executable in $GameDir" }
 if (-not $NoStreamline -and (Test-Nvidia)) { [void](Get-Streamline) }
 if (-not $NoNvidia) { Set-NvidiaFixes }
 Write-Host 'Now start launcher.cmd, or series-x.cmd / series-s.cmd.'
